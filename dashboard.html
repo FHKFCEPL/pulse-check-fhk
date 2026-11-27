@@ -86,6 +86,9 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px;p
 .msg.err{color:var(--danger)}
 svg text{font-family:inherit}
 .anchor{scroll-margin-top:80px}
+.sims{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:8px}
+.sim{border:1px solid #d8dce3;border-radius:12px;padding:10px 12px;background:#fff}.sim.strong{border-left:4px solid #1b7a3a}.sim.possible{border-left:4px solid #c77700;background:#fffaf0}
+.sim ul{margin:6px 0 8px;padding-left:18px;font-size:13px}.simh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.sim .cf{font-weight:700;font-size:13px}.sim.strong .cf{color:#1b7a3a}.sim.possible .cf{color:#9a5b00}
 .det{margin:4px 0 0;padding-left:16px;font-size:12px;color:#5b6270}
 .pvq{margin:0 0 14px}.pvq>label,.pvq>.ql{display:block;font-weight:600;margin-bottom:6px;color:var(--ink)}
 .pvq .sub{display:block;font-weight:400;font-size:12px;color:#5b6270;margin-bottom:4px}
@@ -143,7 +146,7 @@ function hue(s){return s<1?"transparent":RAMP[Math.max(0,Math.min(4,Math.round(s
 
 // ---------- storage ----------
 var storageOk=(function(){try{var k=KEY+"-probe";localStorage.setItem(k,"1");var ok=localStorage.getItem(k)==="1";localStorage.removeItem(k);return ok}catch(e){return false}})();
-function load(){try{var s=localStorage.getItem(KEY);if(s){var v=JSON.parse(s);if(v&&Array.isArray(v.sessions)&&Array.isArray(v.responses))return{sessions:v.sessions,responses:v.responses,baseUrl:v.baseUrl==null?DEFAULT_BASE:v.baseUrl,aliases:(v.aliases&&typeof v.aliases==="object")?v.aliases:{}}}}catch(e){}return{sessions:[],responses:[],baseUrl:DEFAULT_BASE,aliases:{}}}
+function load(){try{var s=localStorage.getItem(KEY);if(s){var v=JSON.parse(s);if(v&&Array.isArray(v.sessions)&&Array.isArray(v.responses))return{sessions:v.sessions,responses:v.responses,baseUrl:v.baseUrl==null?DEFAULT_BASE:v.baseUrl,aliases:(v.aliases&&typeof v.aliases==="object")?v.aliases:{},notSame:(v.notSame&&typeof v.notSame==="object")?v.notSame:{},undo:v.undo||null}}}catch(e){}return{sessions:[],responses:[],baseUrl:DEFAULT_BASE,aliases:{},notSame:{},undo:null}}
 var db=load();
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 
@@ -234,7 +237,7 @@ function doImport(text){var r=importAny(text);ui.importMsg=r.msg;ui.importErr=!r
 
 // ---------- export ----------
 function download(text,name,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
-function backupJson(){return JSON.stringify({format:"pulse-check-fhk-backup",version:2,exported:new Date().toISOString(),sessions:db.sessions,responses:db.responses,aliases:db.aliases||{}},null,1)}
+function backupJson(){return JSON.stringify({format:"pulse-check-fhk-backup",version:2,exported:new Date().toISOString(),sessions:db.sessions,responses:db.responses,aliases:db.aliases||{},notSame:db.notSame||{}},null,1)}
 function csvFor(s){var ses=s?[s]:db.sessions,qMap={},qIds=[];ses.forEach(function(x){x.questions.forEach(function(q){if(!(q.id in qMap)){qMap[q.id]=q.text;qIds.push(q.id)}})});
   var head=["session","session_date","response_id","respondent","role","sentiment","feeling"].concat(qIds.map(function(id){return qMap[id]})).concat(["issues (theme | importance | urgency)"]);
   var lines=[head.map(csvEsc).join(",")],byId={};db.sessions.forEach(function(x){byId[x.id]=x});
@@ -317,7 +320,7 @@ function dashboard(scopeAll,s){
   if(themes.length){
     var MX=40,mpts=themes.slice(0,MX).map(function(t,k){return{n:k+1,label:t.label,c:t.count,i:t.avgImp,u:t.avgUrg,q:quadrant(t.avgImp,t.avgUrg)}});
     h+='<h3>Importance–urgency matrix</h3><p class="note">Each numbered dot is a theme at its average scores (3 or above counts as high); numbers match the list below and the Core issues table. When dots would overlap they are nudged apart within their own quadrant, and a thin line points to the exact spot.</p>'+svgMatrix(mpts)+matrixLegend(mpts)+(themes.length>MX?'<p class="note">Showing the top '+MX+' of '+themes.length+' themes; the rest are in the table below.</p>':'');
-    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t,k){return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>'+mergeHtml();
+    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t,k){return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>'+mergeHtml()+similarHtml(themes);
     h+='<h3>In their words: top themes</h3>'+themes.slice(0,3).map(function(t){return t.snippets.slice(0,2).map(function(sn){return'<blockquote>'+esc(sn.text)+detailHtml(sn.detail)+'<cite>'+esc(t.label+" · "+sn.role+" · "+sn.source)+'</cite></blockquote>'}).join("")}).join("");
   } else h+='<p class="note" style="margin-top:14px">Tag issues on responses (Edit → Issues to act on) to see the importance–urgency matrix and core issues.</p>';
   if(s){var aq=s.questions.filter(function(q){return!q.removed||scopeAll.some(function(r){return(r.answers[q.id]||"").trim()})}),rows=[];
@@ -381,6 +384,7 @@ document.addEventListener("input",function(e){var t=e.target,v=t.type==="checkbo
   else if(t.dataset.dbind){ui.draft[t.dataset.dbind]=v;if(t.dataset.dbind==="anonymous"||t.dataset.dbind==="role")render()}
   else if(t.dataset.ans){ui.draft.answers[t.dataset.ans]=v}
   else if(t.dataset.pv){ui.pv[t.dataset.pv]=v}
+  else if(t.dataset.simname){ui.simName=ui.simName||{};ui.simName[t.dataset.simname]=v}
   else if(t.dataset.gbind){db[t.dataset.gbind]=v;persist();var s2=curSession();if(s2){var aq=activeQs(s2);var el=$("shareLink");if(el)el.textContent=String(v).trim().replace(/#.*$/,"")+"#cfg="+b64url(JSON.stringify({v:1,s:s2.id,n:s2.name,d:s2.date,q:aq.map(function(q){return{i:q.id,t:q.text}})}))}}
   else if(t.dataset.sbind&&s){s[t.dataset.sbind]=v;persist()}
   else if(t.dataset.qedit&&s){s.questions.forEach(function(q){if(q.id===t.dataset.qedit)q.text=v});persist()}
@@ -390,6 +394,10 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
   if(b.tagName==="A")e.preventDefault();
   switch(a){
   case "pull":pull();return;
+  case "simGroup":var sg=lastSugs[+b.dataset.k];if(!sg)return;var nm=(ui.simName||{})[sg.id]||sg.name;snapshot("grouping into \u201c"+nm+"\u201d");var gn=applyGroup(sg,nm);persist();ui.simMsg="Grouped "+sg.members.length+" wordings ("+gn+" issue"+(gn===1?"":"s")+" renamed) into \u201c"+nm+"\u201d.";break;
+  case "simNot":var sn=lastSugs[+b.dataset.k];if(!sn)return;snapshot("marking as not the same");db.notSame=db.notSame||{};sn.members.forEach(function(x){sn.members.forEach(function(y){if(x.key!==y.key)db.notSame[nsKey(x.key,y.key)]=1})});persist();ui.simMsg="OK, these will be kept separate.";break;
+  case "simAuto":var st=lastSugs.filter(function(x){return x.conf==="strong"});if(!st.length)return;snapshot("auto-grouping "+st.length+" suggestion"+(st.length===1?"":"s"));var an=0;st.forEach(function(x){an+=applyGroup(x,(ui.simName||{})[x.id]||x.name)});persist();ui.simMsg="Auto-grouped "+st.length+" suggestion"+(st.length===1?"":"s")+" ("+an+" issues renamed). Possible matches were left for you to check.";break;
+  case "simUndo":ui.simMsg=undoLast()||"Nothing to undo.";break;
   case "goPreview":var sp=$("samplePreview");if(sp)sp.scrollIntoView({behavior:"smooth"});return;
   case "pvRole":ui.pv.role=b.dataset.v;break;
   case "pvScore":ui.pv[b.dataset.k]=+b.dataset.v;break;
@@ -438,6 +446,48 @@ function mergeHtml(){var L=allThemeLabels();if(L.length<2)return ui.mergeMsg?'<p
 function mergeThemes(from,to){from=normTheme(from);to=normTheme(to);var fk=themeKey(from);if(!fk||fk===themeKey(to))return 0;var n=0;
   db.responses.forEach(function(r){r.issues.forEach(function(i){if(themeKey(i.theme||i.text)===fk){i.theme=to;n++}})});
   db.aliases=db.aliases||{};db.aliases[fk]=to;Object.keys(db.aliases).forEach(function(k){if(themeKey(db.aliases[k])===fk)db.aliases[k]=to});delete db.aliases[themeKey(to)];persist();return n}
+// ---------- similar issues (all in this browser; nothing leaves it) ----------
+var SIM_STOP=" the of and is are a an to in on for at by with from not no it its this that be we our us i my me they their them was were has have had do does did but or as so there too any all get got can cant cannot will would should just only also than then into about per via am been being dont doesnt isnt arent hai hain ha he ka ki ke ko se me mein main mai nahi nahin nai nhi bohat bahut boht bht bhi aur ya jo yeh ye wo woh kar karna karte karta krte raha rahe rahi hota hoti hote ho hum ham hamein humein hamain mujhe aati aata ati ata jati jata jate jaati jaata milti milta milte mil par pe tak liye lye ab abhi koi kuch sab wala wali waly wale walay hy hay ".split(" ").reduce(function(m,w){if(w)m[w]=1;return m},{});
+var SIM_SYN={maal:"stock",mal:"stock",stok:"stock",stocks:"stock",inventory:"stock",kami:"shortage",kmi:"shortage",kamee:"shortage",kamii:"shortage",short:"shortage",shortages:"shortage",shortfall:"shortage",tankhwah:"salary",tankhwa:"salary",tankha:"salary",tankhah:"salary",salaries:"salary",salry:"salary",pay:"salary",der:"delay",dair:"delay",late:"delay",delays:"delay",delayed:"delay",tgt:"target",tgts:"target",targt:"target",trgt:"target",hadaf:"target",zyada:"high",ziada:"high",ziyada:"high",zyda:"high",zada:"high",kam:"low",gari:"vehicle",gaari:"vehicle",gaadi:"vehicle",gadi:"vehicle",van:"vehicle",vans:"vehicle",bike:"vehicle",keemat:"price",qeemat:"price",qimat:"price",kimat:"price",rate:"price",rates:"price",prices:"price",pricing:"price",badal:"change",tabdeeli:"change",tabdili:"change",dabao:"pressure",tarbiyat:"training",reports:"report",reporting:"report",retailers:"retailer",dukandar:"retailer",dukaandar:"retailer",shopkeeper:"retailer",shopkeepers:"retailer"};
+var SIM_MOD=" issue problem masla masail high low more less many much frequent often set change revis revision unclear clear pressure load burden need month monthly mid end week weekly daily day monday tuesday wednesday thursday friday saturday sunday every always new lack proper better improve improvement poor bad big huge ".split(" ").reduce(function(m,w){if(w)m[w]=1;return m},{});
+function simStem(w){if(w.length<=3)return w;if(/ies$/.test(w)&&w.length>4)return w.slice(0,-3)+"y";if(/(x|ch|sh|ss)es$/.test(w))return w.slice(0,-2);if(/[^su]s$/.test(w))w=w.slice(0,-1);if(/ing$/.test(w)&&w.length>5){w=w.slice(0,-3);if(/([^aeiou])\1$/.test(w))w=w.slice(0,-1)}else if(/ed$/.test(w)&&w.length>4){w=w.slice(0,-2);if(/([^aeiou])\1$/.test(w))w=w.slice(0,-1)}return w}
+function simTokens(t){var out=[];String(t||"").toLowerCase().replace(/['\u2019]/g,"").split(/[^\p{L}\p{N}]+/u).forEach(function(w){if(!w)return;if(SIM_SYN[w]){out.push(SIM_SYN[w]);return}if(SIM_STOP[w])return;var st=simStem(w);out.push(SIM_SYN[st]||st)});return out}
+function simCore(toks){var c=toks.filter(function(w){return!SIM_MOD[w]});c=c.length?c:toks;var seen={};return c.filter(function(w){if(seen[w])return false;seen[w]=1;return true})}
+function levRatio(a,b){if(a===b)return 1;var m=a.length,n=b.length,d=[];for(var i=0;i<=m;i++){d[i]=[i]}for(var j=1;j<=n;j++)d[0][j]=j;for(i=1;i<=m;i++)for(j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return 1-d[m][n]/Math.max(m,n)}
+function tokEq(a,b){if(a===b)return true;var mn=Math.min(a.length,b.length);if(mn>=4&&levRatio(a,b)>=0.8)return true;if(mn>=5&&(a.indexOf(b)===0||b.indexOf(a)===0))return true;return false}
+function trigrams(s){s="  "+s+" ";var g={};for(var i=0;i<s.length-2;i++)g[s.substr(i,3)]=1;return g}
+function dice(a,b){var A=trigrams(a),B=trigrams(b),ka=Object.keys(A),kb=Object.keys(B),x=0;ka.forEach(function(k){if(B[k])x++});return ka.length+kb.length?2*x/(ka.length+kb.length):0}
+// returns 2 = strong (same core words), 1 = possible (check), 0 = different
+function simPair(A,B){var a=A.core,b=B.core;if(!a.length||!b.length)return 0;
+  var ma=a.filter(function(x){return b.some(function(y){return tokEq(x,y)})}).length,mb=b.filter(function(y){return a.some(function(x){return tokEq(x,y)})}).length;
+  if(ma===a.length&&mb===b.length)return 2;
+  var jac=Math.min(ma,mb)/(a.length+b.length-Math.min(ma,mb));
+  if(jac>=0.5||ma===a.length||mb===b.length)return 1;
+  if(dice(A.norm,B.norm)>=0.7)return 1;return 0}
+function nsKey(a,b){return a<b?a+"||"+b:b+"||"+a}
+function simSuggest(themes){var T=themes.slice(0,300).map(function(t){var toks=simTokens(t.label);return{key:themeKey(t.label),label:t.label,count:t.count,core:simCore(toks),norm:toks.join(" ")}}),n=T.length,ns=db.notSame||{};
+  var S=[],P=[];for(var i=0;i<n;i++){S[i]=[];P[i]=[]}
+  for(i=0;i<n;i++)for(var j=i+1;j<n;j++){if(ns[nsKey(T[i].key,T[j].key)])continue;var sc=simPair(T[i],T[j]);if(sc===2){S[i].push(j);S[j].push(i)}else if(sc===1){P[i].push(j);P[j].push(i)}}
+  var grp=T.map(function(_,k){return k}),members=T.map(function(_,k){return[k]});
+  function blocked(g1,g2){return members[g1].some(function(x){return members[g2].some(function(y){return ns[nsKey(T[x].key,T[y].key)]})})}
+  for(i=0;i<n;i++)S[i].forEach(function(j){var g1=grp[i],g2=grp[j];if(g1===g2||blocked(g1,g2))return;members[g2].forEach(function(x){grp[x]=g1});members[g1]=members[g1].concat(members[g2]);members[g2]=[]});
+  function mk(idx,conf){var ms=idx.map(function(k){return T[k]}).sort(function(x,y){var ux=/^[A-Z]/.test(x.label)?0:1,uy=/^[A-Z]/.test(y.label)?0:1;return y.count-x.count||ux-uy||x.label.length-y.label.length||x.label.localeCompare(y.label)});return{conf:conf,members:ms,name:ms[0].label,id:ms.map(function(m){return m.key}).sort().join("##")}}
+  var strong=[],gs={};members.forEach(function(ms,g){if(ms.length>1)strong.push(mk(ms,"strong"))});
+  var poss=[],seen={};for(i=0;i<n;i++)P[i].forEach(function(j){var g1=grp[i],g2=grp[j];if(g1===g2)return;var k=g1<g2?g1+"-"+g2:g2+"-"+g1;if(seen[k]||blocked(g1,g2))return;seen[k]=1;poss.push(mk(members[g1].concat(members[g2]),"possible"))});
+  strong.sort(function(a,b){return b.members.length-a.members.length});
+  return strong.concat(poss.slice(0,12))}
+function snapshot(label){var th={};db.responses.forEach(function(r){r.issues.forEach(function(i){th[r.id+"|"+i.id]=i.theme})});db.undo={label:label,themes:th,aliases:JSON.parse(JSON.stringify(db.aliases||{})),notSame:JSON.parse(JSON.stringify(db.notSame||{}))}}
+function undoLast(){var u=db.undo;if(!u)return"";db.responses.forEach(function(r){r.issues.forEach(function(i){var k=r.id+"|"+i.id;if(k in u.themes)i.theme=u.themes[k]})});db.aliases=u.aliases;db.notSame=u.notSame;db.undo=null;persist();return"Undone: "+u.label+"."}
+function applyGroup(sg,name){var n=0;sg.members.forEach(function(m){if(themeKey(m.label)!==themeKey(name))n+=mergeThemes(m.label,name)});return n}
+var lastSugs=[];
+function similarHtml(themes){var sugs=simSuggest(themes);lastSugs=sugs;ui.simName=ui.simName||{};
+  var strongN=sugs.filter(function(x){return x.conf==="strong"}).length;
+  var h='<h3>Similar issues</h3><p class="note">Free-text issues that look like the same thing, worked out in this browser only (nothing is sent anywhere). <b>Strong</b> = same key words once plurals, spelling slips, common Roman Urdu words and filler words like "high", "setting" or "issue" are set aside. <b>Possible</b> = they share some key words; check before grouping.</p>';
+  h+='<div class="row" style="margin-bottom:10px">'+(strongN?'<button class="b p" data-act="simAuto">Auto-group all strong suggestions ('+strongN+')</button>':'')+(db.undo?'<button class="b" data-act="simUndo">Undo last change ('+esc(db.undo.label)+')</button>':'')+'</div>'+(ui.simMsg?'<p class="msg">'+esc(ui.simMsg)+'</p>':'');
+  if(!sugs.length)return h+'<p class="note">No similar issues to suggest right now.</p>';
+  h+='<div class="sims">'+sugs.map(function(sg,k){var nm=ui.simName[sg.id]||sg.name,tot=sg.members.reduce(function(a,m){return a+m.count},0);
+    return'<div class="sim '+sg.conf+'"><div class="simh"><span class="cf">'+(sg.conf==="strong"?"Strong match":"Possible match – check")+'</span><span class="note">'+sg.members.length+' wordings · '+tot+' mentions</span></div><ul>'+sg.members.map(function(m){return'<li>'+esc(m.label)+' <span class="mm">('+m.count+')</span></li>'}).join("")+'</ul><label class="f">Theme name<select data-simname="'+esc(sg.id)+'">'+sg.members.map(function(m){return'<option'+(m.label===nm?" selected":"")+'>'+esc(m.label)+'</option>'}).join("")+'</select></label><div class="row" style="margin-top:8px"><button class="b p s" data-act="simGroup" data-k="'+k+'">Group these</button><button class="b s" data-act="simNot" data-k="'+k+'">Not the same</button></div></div>'}).join("")+'</div>';
+  return h}
 // ---------- sample form preview (proposed new questions) ----------
 var PV_Q={q_issue:"What is the ONE issue you most want fixed?",q_more_p:"What problem are you seeing?",q_more_w:"What do you want instead?",q_more_who:"Is this only your problem, or other people's too?",q_more_try:"Did you try anything to fix it?",q_imp:"How important is this to your work? (1 = minor, 5 = affects my numbers every day)",q_urg:"How soon does it need fixing? (1 = can wait months, 5 = this week)"};
 function pvScale(key,lo,hi){var v=ui.pv[key];return'<div class="pvs">'+[1,2,3,4,5].map(function(n){return'<button class="b'+(v===n?" p":"")+'" data-act="pvScore" data-k="'+key+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>'}).join("")+'</div><div class="pvends"><span>1 = '+lo+'</span><span>5 = '+hi+'</span></div>'}
@@ -501,7 +551,7 @@ function openPassModal(mode,note){
     else{if(!p){err("Type the passphrase.");return}$("ppOk").disabled=true;rpc("check_read_passphrase",{p:p}).then(function(ok){if(ok){savePass(p);close();pull()}else{$("ppOk").disabled=false;err("That passphrase doesn't match.")}},function(e){$("ppOk").disabled=false;err(e.message)})}}
   $("ppOk").onclick=submit;ov.addEventListener("keydown",function(e){if(e.key==="Enter")submit();if(e.key==="Escape")close()});
 }
-window.__pulse={importAny:importAny,db:function(){return db},render:render,mergeThemes:mergeThemes};
+window.__pulse={importAny:importAny,db:function(){return db},render:render,mergeThemes:mergeThemes,simTokens:simTokens,simCore:simCore,simSuggest:simSuggest,buildThemes:buildThemes};
 render();
 })();
 </script>
