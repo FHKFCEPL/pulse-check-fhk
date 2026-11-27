@@ -36,6 +36,10 @@
   #out { display:none; }
   #code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; min-height: 120px; }
   .note { font-size: 13px; color: var(--muted); }
+  .state { font-size: 16px; font-weight: 600; padding: 12px 14px; border-radius: 10px; background: #eef1f5; color: var(--text); }
+  .state.ok { background: #e7f6ec; color: #136b34; }
+  .state.bad { background: #fdecea; color: #b3261e; font-weight: 500; }
+  details summary { cursor: pointer; font-size: 14px; color: var(--ink); margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -74,18 +78,26 @@
     </div>
     <div class="card" id="questions"></div>
     <div id="err"></div>
-    <button class="primary" id="done">Done – get my response</button>
+    <button class="primary" id="done">Submit</button>
+    <p class="note" style="text-align:center;margin-top:8px">Your answers are sent only when you tap Submit.</p>
   </div>
 
   <div id="out" class="card">
     <h2 style="font-size:18px;margin:0 0 8px">Thank you</h2>
-    <p class="note">Send the text below to your facilitator (WhatsApp, email or chat). They paste it into the Pulse Check with FHK page. Nothing is sent automatically.</p>
-    <textarea id="code" readonly></textarea>
-    <div class="row" style="margin-top:10px;flex-wrap:wrap">
-      <button class="sec" id="copy">Copy</button>
-      <button class="sec" id="share">Share…</button>
+    <div id="sendState" class="state">Sending…</div>
+    <div class="row" style="margin:10px 0;flex-wrap:wrap">
+      <button class="sec" id="retry" style="display:none">Try sending again</button>
       <button class="sec" id="again">Start a new response</button>
     </div>
+    <details id="backup">
+      <summary>Backup: copy or share your response instead</summary>
+      <p class="note">If sending doesn't work, send this text to your facilitator (WhatsApp, email or chat). They can paste it into the Pulse Check with FHK dashboard.</p>
+      <textarea id="code" readonly></textarea>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap">
+        <button class="sec" id="copy">Copy</button>
+        <button class="sec" id="share">Share…</button>
+      </div>
+    </details>
     <p class="note" id="msg"></p>
   </div>
 </main>
@@ -154,9 +166,35 @@
     box.querySelectorAll("textarea").forEach(function (ta, k) { var id = ta.getAttribute("data-qid"); a[id] = ta.value.trim(); qt[id] = QUESTIONS[k].t; });
     var obj = { v: 1, s: cfg ? cfg.s : "", n: $("cohort").value.trim(), d: $("date").value, id: uid(), role: role,
       anon: anon || !name, name: name, sen: score, feel: $("feeling").value.trim(), a: a, qt: qt };
-    $("code").value = "PCFHK1 " + JSON.stringify(obj);
+    current = { obj: obj, raw: "PCFHK1 " + JSON.stringify(obj) };
+    $("code").value = current.raw;
     $("form").style.display = "none"; $("out").style.display = "block"; window.scrollTo(0, 0);
+    send();
   });
+  // ---- Online submit (Supabase REST, insert-only public key; runs only after the Submit tap) ----
+  var SB_URL = "https://dyfbwopjbhcfliebqvia.supabase.co", SB_KEY = "sb_publishable_SDm5np0gnM0nEccKx3qpDw_rqQpwrdt";
+  var current = null, sending = false;
+  function setState(cls, text) { var el = $("sendState"); el.className = "state" + (cls ? " " + cls : ""); el.textContent = text; }
+  function send() {
+    if (!current || sending) return;
+    sending = true; $("retry").style.display = "none"; setState("", "Sending…");
+    var o = current.obj;
+    var sid = o.s || ("nolink:" + (o.n || "") + "|" + (o.d || "")).slice(0, 120);
+    var body = { dedupe_id: o.id, session_id: sid, respondent_name: o.anon ? null : (o.name || null), respondent_role: o.role, answers: o.a, raw_text: current.raw };
+    var ctrl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    fetch(SB_URL + "/rest/v1/submissions", { method: "POST", headers: { "apikey": SB_KEY, "Content-Type": "application/json", "Prefer": "return=minimal" }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        clearTimeout(timer); sending = false;
+        if (r.status === 201 || r.status === 204) { setState("ok", "Sent ✓ Your response has reached the facilitator."); return; }
+        if (r.status === 409) { setState("ok", "Sent ✓ (this response was already received)."); return; }
+        fail("The server said no (code " + r.status + ").");
+      }, function () { clearTimeout(timer); sending = false; fail("No connection."); });
+  }
+  function fail(why) {
+    setState("bad", "Not sent yet. " + why + " Tap \u201cTry sending again\u201d, or use the backup below.");
+    $("retry").style.display = ""; $("backup").open = true;
+  }
+  $("retry").addEventListener("click", send);
   $("copy").addEventListener("click", function () {
     var t = $("code"); t.select();
     if (navigator.clipboard && window.isSecureContext) {
@@ -176,6 +214,7 @@
     document.querySelectorAll(".chip.on").forEach(function (b) { b.classList.remove("on"); });
     role = ""; score = 0; $("anon").checked = true; $("nameWrap").style.display = "none";
     $("out").style.display = "none"; $("form").style.display = "block"; $("msg").textContent = "";
+    current = null; $("backup").open = false; $("retry").style.display = "none"; setState("", "Sending…");
   });
 })();
 </script>

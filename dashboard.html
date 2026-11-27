@@ -86,12 +86,16 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px;p
 .msg.err{color:var(--danger)}
 svg text{font-family:inherit}
 .anchor{scroll-margin-top:80px}
+.ov{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.mo{background:#fff;border-radius:16px;max-width:440px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.mo h2{margin:0 0 8px;font-size:18px;color:var(--ink)}
+.mo input{margin-bottom:10px}
 </style>
 </head>
 <body>
 <header class="top"><div class="topin">
   <div class="brand"><img id="logo" alt="Pulse Check with FHK logo"><div><h1>Pulse Check with FHK</h1><small>Facilitator dashboard</small></div></div>
-  <button class="b p" data-act="goImport">Import responses</button>
+  <div class="row"><button class="b p" data-act="pull" id="pullBtn">Import all responses</button><button class="b" data-act="goImport">Paste</button></div>
 </div></header>
 <div class="wrap">
   <aside id="nav"></aside>
@@ -133,7 +137,7 @@ var db=load();
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 
 function blankDraft(role){return{id:uid(),name:"",anonymous:true,role:role||"TM",sentiment:0,feeling:"",answers:{},issues:[]}}
-var ui={selected:null,showNew:db.sessions.length===0,roleF:"All",draft:blankDraft("TM"),editingId:null,iTheme:"",iText:"",iSource:"Other",iImp:"3",iUrg:"3",formMsg:"",importMsg:"",importErr:false,armDelete:null,newName:"",newDate:today(),copyQs:true,newQ:"",copyMsg:""};
+var ui={selected:null,showNew:db.sessions.length===0,roleF:"All",draft:blankDraft("TM"),editingId:null,iTheme:"",iText:"",iSource:"Other",iImp:"3",iUrg:"3",formMsg:"",importMsg:"",importErr:false,armDelete:null,newName:"",newDate:today(),copyQs:true,newQ:"",copyMsg:"",pullMsg:"",pullErr:false};
 (function(){var real=db.sessions.filter(function(s){return!s.example}).sort(function(a,b){return b.created-a.created});ui.selected=real.length?real[0].id:db.sessions.length?db.sessions[0].id:"all"})();
 
 function session(){return db.sessions.find(function(s){return s.id===ui.selected})||null}
@@ -200,9 +204,9 @@ function importAny(raw){
       });
     }
   }catch(e){return{ok:false,msg:"Could not read that text. Paste the full line starting with PCFHK1, a backup, or a CSV export."}}
-  if(!added&&!newS)return{ok:false,msg:skipped?(skipped===1?"That response is already here; nothing new added.":"All "+skipped+" responses are already here; nothing new added."):"No responses found in that text."};
+  if(!added&&!newS)return{ok:false,added:0,skipped:skipped,msg:skipped?(skipped===1?"That response is already here; nothing new added.":"All "+skipped+" responses are already here; nothing new added."):"No responses found in that text."};
   db.sessions=sessions;db.responses=responses;persist();
-  return{ok:true,sid:lastSid,msg:"Added "+added+" response"+(added===1?"":"s")+(newS?" and "+newS+" new session"+(newS===1?"":"s"):"")+(skipped?"; skipped "+skipped+" already here.":".")};
+  return{ok:true,sid:lastSid,added:added,skipped:skipped,msg:"Added "+added+" response"+(added===1?"":"s")+(newS?" and "+newS+" new session"+(newS===1?"":"s"):"")+(skipped?"; skipped "+skipped+" already here.":".")};
 }
 function doImport(text){var r=importAny(text);ui.importMsg=r.msg;ui.importErr=!r.ok;if(r.ok){if(r.sid){ui.selected=r.sid;ui.showNew=false}document.querySelectorAll("textarea[data-import]").forEach(function(t){t.value=""})}render();}
 
@@ -280,7 +284,7 @@ function dashboard(scopeAll,s){
 function render(){
   renderNav();
   var s=session(),h="";
-  h+='<section class="card anchor" id="quickImport"><h2>Import responses</h2><p class="note" style="margin:-6px 0 10px">Paste what the team sends you from the phone form. Each response goes into its own session automatically.</p>'+importBox("top")+'</section>';
+  h+='<section class="card anchor" id="quickImport"><h2>Import responses</h2><div class="row" style="margin-bottom:10px"><button class="b p" data-act="pull">Import all responses</button><span class="note">Pulls everything the team has submitted and merges it here (duplicates are skipped).</span></div>'+(ui.pullMsg?'<p class="msg'+(ui.pullErr?' err':'')+'" style="margin:0 0 10px">'+esc(ui.pullMsg)+'</p>':'')+'<details'+(ui.importMsg?' open':'')+'><summary>Paste instead (fallback)</summary><p class="note">Paste PCFHK1 texts people sent you, a backup, or an older CSV export.</p>'+importBox("top")+'</details></section>';
   if(ui.showNew){
     h+='<section class="card"><h2>Start a new session</h2><p class="note">A new session starts empty. Earlier sessions and their responses stay in the list.</p><div class="fg"><label class="f">Session name<input type="text" data-bind="newName" value="'+esc(ui.newName)+'" placeholder="e.g. Central TM + AM pulse"></label><label class="f">Date (YYYY-MM-DD)<input type="text" data-bind="newDate" value="'+esc(ui.newDate)+'"></label>'+(s?'<label class="chk"><input type="checkbox" data-bind="copyQs"'+(ui.copyQs?" checked":"")+'>Copy this session\'s questions</label>':'')+'</div><div class="row"><button class="b p" data-act="create">Create session</button>'+(db.sessions.length?'<button class="b" data-act="cancelNew">Cancel</button>':'')+(db.sessions.some(function(x){return x.example})?'':'<button class="b" data-act="example">Load example session (made-up data)</button>')+'</div></section>';
   } else if(s){
@@ -314,9 +318,9 @@ function render(){
     h+=dashboard(db.responses,null);
   }
   // history
-  h+='<section class="card anchor" id="history"><h2>History, backup and import</h2><div class="info">'+(storageOk?"Your sessions are saved in this browser on this device only. Nothing is uploaded and they are never cleared automatically. Another phone or computer, private browsing, or clearing browser data starts empty, so export a backup after each session.":"This browser is blocking storage, so everything is lost when the page closes. Export a backup after every session and import it next time.")+'</div>';
-  h+='<div class="row" style="margin-top:12px"><button class="b p" data-act="backup"'+(db.sessions.length?"":" disabled")+'>Export all sessions (backup)</button><button class="b" data-act="csv"'+((s?sesResp(s.id).length:db.responses.length)?"":" disabled")+'>Download CSV ('+(s&&!ui.showNew?"this session":"all sessions")+')</button>'+(db.sessions.some(function(x){return x.example})?'<button class="b" data-act="rmExample">Remove example data</button>':'')+'</div>';
-  h+='<h3>Import</h3>'+importBox("bottom")+'<div class="row" style="margin-top:10px"><label class="b" style="display:inline-flex;gap:8px;align-items:center">Import backup file<input type="file" id="fileIn" accept=".json,.csv,.txt" style="max-width:190px"></label></div></section>';
+  h+='<section class="card anchor" id="history"><h2>History, backup and import</h2><div class="info">'+(storageOk?"Imported sessions are saved in this browser on this device only and are never cleared automatically. Team submissions also stay on the server, so you can import them again on another device with your passphrase. Another phone or computer, private browsing, or clearing browser data starts empty, so export a backup after each session.":"This browser is blocking storage, so everything is lost when the page closes. Export a backup after every session and import it next time.")+'</div>';
+  h+='<div class="row" style="margin-top:12px"><button class="b p" data-act="backup"'+(db.sessions.length?"":" disabled")+'>Export all sessions (backup)</button><button class="b" data-act="csv"'+((s?sesResp(s.id).length:db.responses.length)?"":" disabled")+'>Download CSV ('+(s&&!ui.showNew?"this session":"all sessions")+')</button>'+(db.sessions.some(function(x){return x.example})?'<button class="b" data-act="rmExample">Remove example data</button>':'')+(getPass()?'<button class="b" data-act="forgetPass">Forget dashboard passphrase on this device</button>':'')+'</div>';
+  h+='<h3>Paste import (fallback)</h3>'+importBox("bottom")+'<div class="row" style="margin-top:10px"><label class="b" style="display:inline-flex;gap:8px;align-items:center">Import backup file<input type="file" id="fileIn" accept=".json,.csv,.txt" style="max-width:190px"></label></div></section>';
   h+='<section class="card"><details><summary>How to run a session</summary><ol class="note" style="font-size:14px;color:var(--text)"><li>Start a new session: name and date it. It starts empty; earlier sessions stay in the list.</li><li>Set the questions: keep the defaults or edit, reorder, add and remove.</li><li>Copy the phone link and send it to the team. Each person fills it, taps Done and sends you the PCFHK1 text.</li><li>Paste all the texts into Import responses at the top. Each lands in the right session.</li><li>Edit responses to tag issues with a theme, Importance and Urgency.</li><li>Compare TM and AM, read the matrix and core issues, then export a backup.</li></ol></details></section>';
   $("main").innerHTML=h;
   var fi=$("fileIn");if(fi)fi.addEventListener("change",function(){var f=fi.files&&fi.files[0];if(!f)return;f.text().then(function(t){doImport(t)},function(){ui.importMsg="Could not read that file.";ui.importErr=true;render()})});
@@ -337,7 +341,9 @@ document.addEventListener("change",function(e){var t=e.target;if(t.dataset.sbind
 document.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act,s=curSession(),d=ui.draft;
   if(b.tagName==="A")e.preventDefault();
   switch(a){
-  case "goImport":var q=$("quickImport");if(q){q.scrollIntoView({behavior:"smooth"});var ta=q.querySelector("textarea");if(ta)setTimeout(function(){ta.focus()},300)}return;
+  case "pull":pull();return;
+  case "forgetPass":forgetPass();ui.pullMsg="Passphrase forgotten on this device. You'll be asked for it next time.";ui.pullErr=false;break;
+  case "goImport":var q=$("quickImport");if(q){var dt=q.querySelector("details");if(dt)dt.open=true;q.scrollIntoView({behavior:"smooth"});var ta=q.querySelector("textarea");if(ta)setTimeout(function(){ta.focus()},300)}return;
   case "sel":ui.selected=b.dataset.id;ui.showNew=false;ui.editingId=null;ui.draft=blankDraft(d.role);ui.formMsg="";ui.armDelete=null;ui.copyMsg="";break;
   case "new":ui.showNew=true;break;
   case "cancelNew":ui.showNew=false;break;
@@ -369,6 +375,42 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
   render()});
 $("logo").src=document.querySelector('link[rel="apple-touch-icon"]').href;
 var lastNarrow=NARROW();window.addEventListener("resize",function(){var n=NARROW();if(n!==lastNarrow){lastNarrow=n;var a=document.activeElement;if(!a||(a.tagName!=="INPUT"&&a.tagName!=="TEXTAREA"))render()}});
+// ---------- server (Supabase) ----------
+var SB_URL="https://dyfbwopjbhcfliebqvia.supabase.co",SB_KEY="sb_publishable_SDm5np0gnM0nEccKx3qpDw_rqQpwrdt",PASS_KEY="pulse-check-fhk-dash-pass";
+function getPass(){try{return localStorage.getItem(PASS_KEY)||""}catch(e){return""}}
+function savePass(p){try{localStorage.setItem(PASS_KEY,p)}catch(e){}}
+function forgetPass(){try{localStorage.removeItem(PASS_KEY)}catch(e){}}
+function rpc(name,args){return fetch(SB_URL+"/rest/v1/rpc/"+name,{method:"POST",headers:{"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(args||{})}).then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(e){}if(!r.ok)throw new Error((j&&j.message)||("Server error "+r.status));return j})})}
+function setPull(msg,err){ui.pullMsg=msg;ui.pullErr=!!err;render()}
+var pulling=false;
+function pull(){
+  if(pulling)return;var p=getPass();
+  if(!p){setPull("Checking the server…");rpc("has_read_passphrase").then(function(has){setPull("");openPassModal(has?"enter":"create")},function(e){setPull("Couldn't reach the server: "+e.message+" Check the connection and try again.",true)});return}
+  pulling=true;setPull("Importing from the server…");
+  rpc("check_read_passphrase",{p:p}).then(function(ok){
+    if(!ok){pulling=false;forgetPass();setPull("");openPassModal("enter","The saved passphrase no longer matches. Enter it again.");return}
+    return rpc("get_submissions",{p:p}).then(function(rows){pulling=false;rows=rows||[];
+      if(!rows.length){setPull("No responses on the server yet.");return}
+      var res=importAny(rows.map(function(r){return r.raw_text}).join("\n"));
+      if(res.ok&&res.sid){ui.selected=res.sid;ui.showNew=false}
+      setPull("Server has "+rows.length+" response"+(rows.length===1?"":"s")+". Added "+(res.added||0)+", skipped "+(res.skipped||0)+" already here.",!res.ok&&!(res.skipped>0));
+    });
+  }).catch(function(e){pulling=false;setPull("Import failed: "+e.message+" Try again, or use Paste.",true)});
+}
+function openPassModal(mode,note){
+  var ov=document.createElement("div");ov.className="ov";ov.id="passModal";
+  var create=mode==="create";
+  ov.innerHTML='<div class="mo" role="dialog" aria-modal="true"><h2>'+(create?"Create your dashboard passphrase":"Enter your dashboard passphrase")+'</h2><p class="note">'+(create?"First-time setup. Only someone with this passphrase can import the team's responses. Use 10 or more characters and keep it private. It is saved in this browser so you only type it once; there is no way to recover it if lost.":"Type the passphrase you created for this dashboard. It will be remembered in this browser.")+'</p>'+(note?'<p class="msg err">'+esc(note)+'</p>':'')+'<input type="password" id="pp1" autocomplete="'+(create?"new-password":"current-password")+'" placeholder="Passphrase">'+(create?'<input type="password" id="pp2" autocomplete="new-password" placeholder="Type it again">':'')+'<p class="msg err" id="ppErr"></p><div class="row"><button class="b p" id="ppOk">'+(create?"Create and import":"Import")+'</button><button class="b" id="ppCancel">Cancel</button></div></div>';
+  document.body.appendChild(ov);var i1=$("pp1");setTimeout(function(){i1.focus()},50);
+  function close(){ov.remove()}
+  function err(t){$("ppErr").textContent=t}
+  $("ppCancel").onclick=close;
+  function submit(){var p=i1.value;
+    if(create){if(p.length<10){err("Use at least 10 characters.");return}if(p!==$("pp2").value){err("The two entries don't match.");return}
+      $("ppOk").disabled=true;rpc("set_read_passphrase",{p:p}).then(function(ok){if(ok){savePass(p);close();pull()}else{close();openPassModal("enter","A passphrase was already created for this dashboard. Enter that one.")}},function(e){$("ppOk").disabled=false;err(e.message)})}
+    else{if(!p){err("Type the passphrase.");return}$("ppOk").disabled=true;rpc("check_read_passphrase",{p:p}).then(function(ok){if(ok){savePass(p);close();pull()}else{$("ppOk").disabled=false;err("That passphrase doesn't match.")}},function(e){$("ppOk").disabled=false;err(e.message)})}}
+  $("ppOk").onclick=submit;ov.addEventListener("keydown",function(e){if(e.key==="Enter")submit();if(e.key==="Escape")close()});
+}
 window.__pulse={importAny:importAny,db:function(){return db},render:render};
 render();
 })();
