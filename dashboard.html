@@ -86,6 +86,13 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px;p
 .msg.err{color:var(--danger)}
 svg text{font-family:inherit}
 .anchor{scroll-margin-top:80px}
+.det{margin:4px 0 0;padding-left:16px;font-size:12px;color:#5b6270}
+.pvq{margin:0 0 14px}.pvq>label,.pvq>.ql{display:block;font-weight:600;margin-bottom:6px;color:var(--ink)}
+.pvq .sub{display:block;font-weight:400;font-size:12px;color:#5b6270;margin-bottom:4px}
+.pvs{display:flex;gap:6px;flex-wrap:wrap}.pvs button{min-width:44px;min-height:40px}
+.pvends{display:flex;justify-content:space-between;font-size:12px;color:#5b6270;margin-top:4px;max-width:300px}
+.badge{display:inline-block;background:#fff4d6;color:#7a5200;border:1px solid #f0d58a;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
+.pvstate{margin-top:10px;font-size:14px}.pvstate.ok{color:#1b7a3a}.pvstate.bad{color:#b42318}
 .mxl{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 18px}
 .mxl li{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.35}
 .mxl .nb{flex:none;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
@@ -99,7 +106,7 @@ svg text{font-family:inherit}
 <body>
 <header class="top"><div class="topin">
   <div class="brand"><img id="logo" alt="Pulse Check with FHK logo"><div><h1>Pulse Check with FHK</h1><small>Facilitator dashboard</small></div></div>
-  <div class="row"><button class="b p" data-act="pull" id="pullBtn">Import all responses</button><button class="b" data-act="goImport">Paste</button></div>
+  <div class="row"><button class="b p" data-act="pull" id="pullBtn">Import all responses</button><button class="b" data-act="goImport">Paste</button><button class="b" data-act="goPreview">Sample form</button></div>
 </div></header>
 <div class="wrap">
   <aside id="nav"></aside>
@@ -136,12 +143,12 @@ function hue(s){return s<1?"transparent":RAMP[Math.max(0,Math.min(4,Math.round(s
 
 // ---------- storage ----------
 var storageOk=(function(){try{var k=KEY+"-probe";localStorage.setItem(k,"1");var ok=localStorage.getItem(k)==="1";localStorage.removeItem(k);return ok}catch(e){return false}})();
-function load(){try{var s=localStorage.getItem(KEY);if(s){var v=JSON.parse(s);if(v&&Array.isArray(v.sessions)&&Array.isArray(v.responses))return{sessions:v.sessions,responses:v.responses,baseUrl:v.baseUrl==null?DEFAULT_BASE:v.baseUrl}}}catch(e){}return{sessions:[],responses:[],baseUrl:DEFAULT_BASE}}
+function load(){try{var s=localStorage.getItem(KEY);if(s){var v=JSON.parse(s);if(v&&Array.isArray(v.sessions)&&Array.isArray(v.responses))return{sessions:v.sessions,responses:v.responses,baseUrl:v.baseUrl==null?DEFAULT_BASE:v.baseUrl,aliases:(v.aliases&&typeof v.aliases==="object")?v.aliases:{}}}}catch(e){}return{sessions:[],responses:[],baseUrl:DEFAULT_BASE,aliases:{}}}
 var db=load();
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 
 function blankDraft(role){return{id:uid(),name:"",anonymous:true,role:role||"TM",sentiment:0,feeling:"",answers:{},issues:[]}}
-var ui={selected:null,showNew:db.sessions.length===0,roleF:"All",draft:blankDraft("TM"),editingId:null,iTheme:"",iText:"",iSource:"Other",iImp:"3",iUrg:"3",formMsg:"",importMsg:"",importErr:false,armDelete:null,newName:"",newDate:today(),copyQs:true,newQ:"",copyMsg:"",pullMsg:"",pullErr:false};
+var ui={selected:null,showNew:db.sessions.length===0,roleF:"All",draft:blankDraft("TM"),editingId:null,iTheme:"",iText:"",iSource:"Other",iImp:"3",iUrg:"3",formMsg:"",importMsg:"",importErr:false,armDelete:null,newName:"",newDate:today(),copyQs:true,newQ:"",copyMsg:"",pullMsg:"",pullErr:false,inclSample:false,mFrom:"",mTo:"",mergeMsg:"",pv:{role:"",t:"",p:"",w:"",who:"",tried:"",imp:0,urg:0},pvState:"",pvCls:"",pvSending:false};
 (function(){var real=db.sessions.filter(function(s){return!s.example}).sort(function(a,b){return b.created-a.created});ui.selected=real.length?real[0].id:db.sessions.length?db.sessions[0].id:"all"})();
 
 function session(){return db.sessions.find(function(s){return s.id===ui.selected})||null}
@@ -161,7 +168,18 @@ ex("7","AM",5,"Energised","Coaching visits","","Peer learning","",[["Training","
 ex("8","Other",2,"Uneasy","","Rate changes at month end","","Retailer trust",[["Pricing changes","Month-end rate changes hurt credibility","Apprehensions",5,4]])]}}
 
 // ---------- themes ----------
-function buildThemes(rs){var m={},order=[];rs.forEach(function(r){r.issues.forEach(function(i){var k=(i.theme||i.text||"").trim().toLowerCase();if(!k)return;var th=m[k];if(!th){th=m[k]={label:(i.theme||i.text).trim(),count:0,roles:{TM:0,AM:0,Other:0},imp:0,urg:0,snippets:[]};order.push(k)}th.count++;th.roles[r.role]++;th.imp+=i.importance;th.urg+=i.urgency;if((i.text||"").trim())th.snippets.push({text:i.text.trim(),role:r.role,source:i.source})})});
+var SAMPLE_SID="s_samplepreview";
+function isSample(s){return!!s&&(s.id===SAMPLE_SID||!!s.sample)}
+function normTheme(t){return String(t||"").replace(/\s+/g," ").trim()}
+function themeKey(t){return normTheme(t).toLowerCase()}
+function aliasOf(t){var a=db.aliases||{},k=themeKey(t),seen=0;while(a[k]&&seen<20){t=a[k];k=themeKey(t);seen++}return normTheme(t)}
+// v2 responses carry a top issue (iss); turn it into a matrix issue automatically.
+function autoIssue(o,rid){var x=o&&o.iss;if(!x||typeof x!=="object")return null;var t=normTheme(x.t).slice(0,120),imp=clampScore(x.imp),urg=clampScore(x.urg);if(!t||imp<1||urg<1)return null;
+  var dd=x.d&&typeof x.d==="object"?x.d:{},det={};["p","w","who","tried"].forEach(function(k){var v=String(dd[k]||"").trim();if(v)det[k]=v.slice(0,300)});
+  return{id:rid+"-top",theme:aliasOf(t),text:t,source:"Top issue (form)",importance:imp,urgency:urg,detail:det,auto:true}}
+var DETAIL_LBL={p:"Problem",w:"Wants instead",who:"Only them or others too",tried:"Tried to fix"};
+function detailHtml(d){if(!d)return"";var ks=Object.keys(DETAIL_LBL).filter(function(k){return d[k]});return ks.length?'<ul class="det">'+ks.map(function(k){return'<li><b>'+DETAIL_LBL[k]+':</b> '+esc(d[k])+'</li>'}).join("")+'</ul>':""}
+function buildThemes(rs){var m={},order=[];rs.forEach(function(r){r.issues.forEach(function(i){var k=themeKey(i.theme||i.text);if(!k)return;var th=m[k];if(!th){th=m[k]={label:normTheme(i.theme||i.text),count:0,roles:{TM:0,AM:0,Other:0},imp:0,urg:0,snippets:[]};order.push(k)}th.count++;th.roles[r.role]++;th.imp+=i.importance;th.urg+=i.urgency;if((i.text||"").trim())th.snippets.push({text:i.text.trim(),role:r.role,source:i.source,detail:i.detail})})});
 return order.map(function(k){var th=m[k];th.avgImp=th.imp/th.count;th.avgUrg=th.urg/th.count;th.score=th.imp;return th}).sort(function(a,b){return b.score-a.score||b.avgUrg-a.avgUrg})}
 
 // ---------- import ----------
@@ -173,7 +191,7 @@ function importAny(raw){
   function findOrMake(sid,name,date,qt,ids){
     var s=sid?sessions.find(function(x){return x.id===sid}):null;
     if(!s&&name)s=sessions.find(function(x){return!x.example&&x.name===name&&x.date===date});
-    if(!s){var qs=ids.length?ids.map(function(id){return{id:id,text:qt[id]||id}}):defaultQs();s={id:sid||"s_"+uid(),name:name||"Imported session",date:date||"",questions:qs,created:Date.now()};sessions.push(s);newS++}
+    if(!s){var qs=ids.length?ids.map(function(id){return{id:id,text:qt[id]||id}}):defaultQs();s={id:sid||"s_"+uid(),name:name||"Imported session",date:date||"",questions:qs,created:Date.now()};if(sid===SAMPLE_SID)s.sample=true;sessions.push(s);newS++}
     else{var known={};s.questions.forEach(function(q){known[q.id]=1});var extra=ids.filter(function(id){return!known[id]});if(extra.length){var upd=Object.assign({},s,{questions:s.questions.concat(extra.map(function(id){return{id:id,text:qt[id]||id,removed:true}}))});sessions=sessions.map(function(x){return x.id===upd.id?upd:x});s=upd}}
     lastSid=s.id;return s}
   try{
@@ -189,7 +207,7 @@ function importAny(raw){
         var a=o.a||{},qt=o.qt||{};
         var s=findOrMake(o.s||"",o.n||"",o.d||"",qt,Object.keys(qt).length?Object.keys(qt):Object.keys(a));
         var name=(o.name||"").trim();
-        responses.push({id:id,sessionId:s.id,name:name,anonymous:o.anon!==false||!name,role:asRole(o.role),sentiment:clampScore(o.sen||0),feeling:o.feel||"",answers:a,issues:[],example:false});
+        responses.push({id:id,sessionId:s.id,name:name,anonymous:o.anon!==false||!name,role:asRole(o.role),sentiment:clampScore(o.sen||0),feeling:o.feel||"",answers:a,issues:(function(){var ai=autoIssue(o,id);return ai?[ai]:[]})(),example:false});
         have[id]=1;added++;
       });
     }else{
@@ -216,7 +234,7 @@ function doImport(text){var r=importAny(text);ui.importMsg=r.msg;ui.importErr=!r
 
 // ---------- export ----------
 function download(text,name,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
-function backupJson(){return JSON.stringify({format:"pulse-check-fhk-backup",version:2,exported:new Date().toISOString(),sessions:db.sessions,responses:db.responses},null,1)}
+function backupJson(){return JSON.stringify({format:"pulse-check-fhk-backup",version:2,exported:new Date().toISOString(),sessions:db.sessions,responses:db.responses,aliases:db.aliases||{}},null,1)}
 function csvFor(s){var ses=s?[s]:db.sessions,qMap={},qIds=[];ses.forEach(function(x){x.questions.forEach(function(q){if(!(q.id in qMap)){qMap[q.id]=q.text;qIds.push(q.id)}})});
   var head=["session","session_date","response_id","respondent","role","sentiment","feeling"].concat(qIds.map(function(id){return qMap[id]})).concat(["issues (theme | importance | urgency)"]);
   var lines=[head.map(csvEsc).join(",")],byId={};db.sessions.forEach(function(x){byId[x.id]=x});
@@ -275,7 +293,7 @@ function renderNav(){
   var sorted=db.sessions.slice().sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||b.created-a.created});
   var h='<div class="nav"><div class="navh">SESSIONS</div>';
   h+='<button class="ni'+(!ui.showNew&&ui.selected==="all"?" on":"")+'" data-act="sel" data-id="all"><b>All sessions</b><span>'+db.sessions.length+' sessions · '+db.responses.length+' responses</span><span>Trend and combined results</span></button>';
-  sorted.forEach(function(s){var rs=sesResp(s.id);h+='<button class="ni'+(!ui.showNew&&ui.selected===s.id?" on":"")+'" data-act="sel" data-id="'+esc(s.id)+'"><b>'+esc(s.name)+'</b><span>'+esc(s.date||"No date")+' · '+rs.length+' resp. · avg '+fmtAvg(avgOf(rs))+'</span>'+(s.example?'<em>Example data</em>':'')+'</button>'});
+  sorted.forEach(function(s){var rs=sesResp(s.id);h+='<button class="ni'+(!ui.showNew&&ui.selected===s.id?" on":"")+'" data-act="sel" data-id="'+esc(s.id)+'"><b>'+esc(s.name)+'</b><span>'+esc(s.date||"No date")+' · '+rs.length+' resp. · avg '+fmtAvg(avgOf(rs))+'</span>'+(s.example?'<em>Example data</em>':'')+(isSample(s)?'<em>Sample preview (not a real session)</em>':'')+'</button>'});
   h+='<button class="newbtn" data-act="new">+ Start new session</button></div>';
   $("nav").innerHTML=h}
 
@@ -283,24 +301,24 @@ function importBox(where){return '<textarea data-import="'+where+'" rows="3" pla
 
 function dashboard(scopeAll,s){
   var scope=scopeAll.filter(function(r){return ui.roleF==="All"||r.role===ui.roleF}),scored=scope.filter(function(r){return r.sentiment>0});
-  if(!scored.length)return "";
+  if(!scope.length)return "";
   var idx={};scopeAll.forEach(function(r,k){idx[r.id]=k});
   var label=function(r){return!r.anonymous&&r.name?r.name:"Anon "+(idx[r.id]+1)};
   var themes=buildThemes(scope),issueCount=themes.reduce(function(a,t){return a+t.count},0);
   var ra=function(role){return avgOf(scope.filter(function(r){return r.role===role}))},rc=function(role){return scope.filter(function(r){return r.role===role&&r.sentiment>0}).length};
   var h='<section class="card anchor" id="dash"><h2>'+(s?"Results dashboard":"Results across all sessions")+'</h2><div class="seg">'+["All","TM","AM","Other"].map(function(o){return'<button data-act="role" data-v="'+o+'" class="'+(ui.roleF===o?"on":"")+'">'+o+'</button>'}).join("")+'</div>';
-  h+='<div class="metrics"><div class="m"><div class="v">'+scored.length+'</div><div class="l">Respondents</div><div class="d">'+issueCount+' issues tagged</div></div><div class="m"><div class="v">'+avgOf(scope).toFixed(1)+' / 5</div><div class="l">Average sentiment</div></div><div class="m"><div class="v">'+fmtAvg(ra("TM"))+'</div><div class="l">TM average</div><div class="d">'+rc("TM")+' people</div></div><div class="m"><div class="v">'+fmtAvg(ra("AM"))+'</div><div class="l">AM average</div><div class="d">'+rc("AM")+' people</div></div></div>';
+  h+='<div class="metrics"><div class="m"><div class="v">'+scope.length+'</div><div class="l">Respondents</div><div class="d">'+issueCount+' issues tagged</div></div><div class="m"><div class="v">'+(scored.length?avgOf(scope).toFixed(1)+' / 5':'–')+'</div><div class="l">Average sentiment</div></div><div class="m"><div class="v">'+fmtAvg(ra("TM"))+'</div><div class="l">TM average</div><div class="d">'+rc("TM")+' people</div></div><div class="m"><div class="v">'+fmtAvg(ra("AM"))+'</div><div class="l">AM average</div><div class="d">'+rc("AM")+' people</div></div></div>';
   if(!s){var ts=db.sessions.filter(function(x){return avgOf(sesResp(x.id).filter(function(r){return ui.roleF==="All"||r.role===ui.roleF}))>0}).sort(function(a,b){return(a.date||"").localeCompare(b.date||"")||a.created-b.created});
     if(ts.length>=2)h+='<h3>Sentiment trend by session</h3>'+svgLine(ts.map(function(x){return{label:x.date||x.name,v:avgOf(sesResp(x.id).filter(function(r){return ui.roleF==="All"||r.role===ui.roleF}))}}))}
   h+='<h3>Sentiment grid</h3><div class="legend">'+SCALE.map(function(sc){return'<span><i style="background:'+RAMP[sc.v-1]+'"></i>'+sc.v+' '+sc.w+'</span>'}).join("")+'</div>';
   ROLES.forEach(function(role){var it=scored.filter(function(r){return r.role===role});if(!it.length)return;h+='<div class="grp"><div class="gh">'+ROLE_NAME[role]+' · '+it.length+' · average '+avgOf(it).toFixed(1)+'</div><div class="tiles">'+it.map(function(r){return'<div class="tile" title="'+esc(label(r)+": "+r.sentiment+(r.feeling?" ("+r.feeling+")":""))+'"><div class="sw" style="background:'+hue(r.sentiment)+'"></div><div>'+r.sentiment+(r.feeling?" · "+esc(r.feeling):"")+'</div><div class="nm">'+esc(label(r))+'</div></div>'}).join("")+'</div></div>'});
   var present=ROLES.filter(function(role){return scored.some(function(r){return r.role===role})});
-  h+='<h3>Sentiment spread by role</h3><div class="legend">'+present.map(function(r){return'<span><i style="background:'+ROLE_HEX[r]+'"></i>'+r+'</span>'}).join("")+'</div>'+svgColumns(present.map(function(role){return{name:role,color:ROLE_HEX[role],values:SCALE.map(function(sc){return scored.filter(function(r){return r.role===role&&r.sentiment===sc.v}).length})}}));
+  if(present.length)h+='<h3>Sentiment spread by role</h3><div class="legend">'+present.map(function(r){return'<span><i style="background:'+ROLE_HEX[r]+'"></i>'+r+'</span>'}).join("")+'</div>'+svgColumns(present.map(function(role){return{name:role,color:ROLE_HEX[role],values:SCALE.map(function(sc){return scored.filter(function(r){return r.role===role&&r.sentiment===sc.v}).length})}}));
   if(themes.length){
     var MX=40,mpts=themes.slice(0,MX).map(function(t,k){return{n:k+1,label:t.label,c:t.count,i:t.avgImp,u:t.avgUrg,q:quadrant(t.avgImp,t.avgUrg)}});
     h+='<h3>Importance–urgency matrix</h3><p class="note">Each numbered dot is a theme at its average scores (3 or above counts as high); numbers match the list below and the Core issues table. When dots would overlap they are nudged apart within their own quadrant, and a thin line points to the exact spot.</p>'+svgMatrix(mpts)+matrixLegend(mpts)+(themes.length>MX?'<p class="note">Showing the top '+MX+' of '+themes.length+' themes; the rest are in the table below.</p>':'');
-    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t,k){return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>';
-    h+='<h3>In their words: top themes</h3>'+themes.slice(0,3).map(function(t){return t.snippets.slice(0,2).map(function(sn){return'<blockquote>'+esc(sn.text)+'<cite>'+esc(t.label+" · "+sn.role+" · "+sn.source)+'</cite></blockquote>'}).join("")}).join("");
+    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t,k){return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>'+mergeHtml();
+    h+='<h3>In their words: top themes</h3>'+themes.slice(0,3).map(function(t){return t.snippets.slice(0,2).map(function(sn){return'<blockquote>'+esc(sn.text)+detailHtml(sn.detail)+'<cite>'+esc(t.label+" · "+sn.role+" · "+sn.source)+'</cite></blockquote>'}).join("")}).join("");
   } else h+='<p class="note" style="margin-top:14px">Tag issues on responses (Edit → Issues to act on) to see the importance–urgency matrix and core issues.</p>';
   if(s){var aq=s.questions.filter(function(q){return!q.removed||scopeAll.some(function(r){return(r.answers[q.id]||"").trim()})}),rows=[];
     aq.forEach(function(q){scope.forEach(function(r){var a=(r.answers[q.id]||"").trim();if(a)rows.push('<tr><td>'+esc(shortQ(q.text)+(q.removed?" (removed)":""))+'</td><td>'+esc(label(r))+'</td><td>'+r.role+'</td><td>'+esc(a).replace(/\n/g,"<br>")+'</td></tr>')})});
@@ -330,7 +348,7 @@ function render(){
     h+='<p class="note" style="margin:0 0 6px">Overall, how are you feeling about work right now?</p><div class="faces">'+SCALE.map(function(sc){return'<button class="face'+(d.sentiment===sc.v?" on":"")+'" data-act="sen" data-v="'+sc.v+'"><span class="e">'+sc.e+'</span><span class="w">'+sc.v+' '+sc.w+'</span></button>'}).join("")+'</div>';
     h+='<div class="fg" style="margin-top:12px"><label class="f">One word for how you feel<input type="text" data-dbind="feeling" value="'+esc(d.feeling)+'" placeholder="e.g. Stretched, Motivated"></label></div><div class="fg wide">'+aq.map(function(q){return'<label class="f">'+esc(q.text)+'<textarea data-ans="'+esc(q.id)+'">'+esc(d.answers[q.id]||"")+'</textarea></label>'}).join("")+'</div>';
     h+='<h3>Issues to act on (facilitator)</h3>';
-    if(d.issues.length)h+='<div class="tw"><table><thead><tr><th>Theme</th><th>Issue</th><th>From</th><th class="n">Importance</th><th class="n">Urgency</th><th>Quadrant</th><th></th></tr></thead><tbody>'+d.issues.map(function(i){return'<tr><td>'+esc(i.theme)+'</td><td>'+esc(i.text)+'</td><td>'+esc(i.source)+'</td><td class="n">'+i.importance+'</td><td class="n">'+i.urgency+'</td><td>'+quadrant(i.importance,i.urgency)+'</td><td><button class="b s" data-act="irm" data-id="'+esc(i.id)+'">Remove</button></td></tr>'}).join("")+'</tbody></table></div>';
+    if(d.issues.length)h+='<div class="tw"><table><thead><tr><th>Theme</th><th>Issue</th><th>From</th><th class="n">Importance</th><th class="n">Urgency</th><th>Quadrant</th><th></th></tr></thead><tbody>'+d.issues.map(function(i){return'<tr><td>'+esc(i.theme)+'</td><td>'+esc(i.text)+detailHtml(i.detail)+'</td><td>'+esc(i.source)+'</td><td class="n">'+i.importance+'</td><td class="n">'+i.urgency+'</td><td>'+quadrant(i.importance,i.urgency)+'</td><td><button class="b s" data-act="irm" data-id="'+esc(i.id)+'">Remove</button></td></tr>'}).join("")+'</tbody></table></div>';
     h+='<div class="fg" style="margin-top:10px"><label class="f">Theme (short, reusable)<input type="text" data-bind="iTheme" value="'+esc(ui.iTheme)+'" placeholder="e.g. Target setting"></label><label class="f">Issue in their words<input type="text" data-bind="iText" value="'+esc(ui.iText)+'"></label><label class="f">From<select data-bind="iSource">'+srcOpts.map(function(o){return'<option'+(o===ui.iSource?" selected":"")+'>'+esc(o)+'</option>'}).join("")+'</select></label><label class="f">Importance (1 low – 5 high)<select data-bind="iImp">'+[1,2,3,4,5].map(function(n){return'<option'+(String(n)===ui.iImp?" selected":"")+'>'+n+'</option>'}).join("")+'</select></label><label class="f">Urgency (1 low – 5 high)<select data-bind="iUrg">'+[1,2,3,4,5].map(function(n){return'<option'+(String(n)===ui.iUrg?" selected":"")+'>'+n+'</option>'}).join("")+'</select></label></div>';
     if(tl.length)h+='<p class="note" style="margin:0 0 6px">Existing themes (tap to reuse)</p><div class="chips" style="margin-bottom:10px">'+tl.map(function(x){return'<button class="chip" data-act="pickTheme" data-v="'+esc(x)+'">'+esc(x)+'</button>'}).join("")+'</div>';
     h+='<div class="row"><button class="b" data-act="iadd">Add issue</button>'+aq.map(function(q){return'<button class="b s" data-act="useAns" data-id="'+esc(q.id)+'">Use '+esc(shortQ(q.text))+' text</button>'}).join("")+'</div>';
@@ -341,8 +359,11 @@ function render(){
   } else {
     var sorted=db.sessions.slice().sort(function(a,b){return(b.date||"").localeCompare(a.date||"")||b.created-a.created});
     h+='<section class="card"><h2>All sessions</h2>'+(sorted.length?'<div class="tw"><table><thead><tr><th>Session</th><th>Date</th><th class="n">Responses</th><th class="n">TM avg</th><th class="n">AM avg</th><th class="n">Overall</th><th>Top issue</th></tr></thead><tbody>'+sorted.map(function(x){var r=sesResp(x.id),top=buildThemes(r)[0];return'<tr><td><a href="#" data-act="sel" data-id="'+esc(x.id)+'">'+esc(x.name)+'</a>'+(x.example?" (example)":"")+'</td><td>'+esc(x.date)+'</td><td class="n">'+r.length+'</td><td class="n">'+fmtAvg(avgOf(r.filter(function(y){return y.role==="TM"})))+'</td><td class="n">'+fmtAvg(avgOf(r.filter(function(y){return y.role==="AM"})))+'</td><td class="n">'+fmtAvg(avgOf(r))+'</td><td>'+esc(top?top.label:"–")+'</td></tr>'}).join("")+'</tbody></table></div>':'<p class="note">No sessions yet. Start one with "+ Start new session".</p>')+'</section>';
-    h+=dashboard(db.responses,null);
+    var sampleIds=db.sessions.filter(isSample).map(function(x){return x.id});
+    if(sampleIds.length)h+='<section class="card"><label class="chk"><input type="checkbox" data-act="inclSample"'+(ui.inclSample?" checked":"")+'>Include SAMPLE PREVIEW responses in the combined results</label></section>';
+    h+=dashboard(db.responses.filter(function(r){return ui.inclSample||sampleIds.indexOf(r.sessionId)<0}),null);
   }
+  h+=previewHtml();
   // history
   h+='<section class="card anchor" id="history"><h2>History, backup and import</h2><div class="info">'+(storageOk?"Imported sessions are saved in this browser on this device only and are never cleared automatically. Team submissions also stay on the server, so you can import them again on another device with your passphrase. Another phone or computer, private browsing, or clearing browser data starts empty, so export a backup after each session.":"This browser is blocking storage, so everything is lost when the page closes. Export a backup after every session and import it next time.")+'</div>';
   h+='<div class="row" style="margin-top:12px"><button class="b p" data-act="backup"'+(db.sessions.length?"":" disabled")+'>Export all sessions (backup)</button><button class="b" data-act="csv"'+((s?sesResp(s.id).length:db.responses.length)?"":" disabled")+'>Download CSV ('+(s&&!ui.showNew?"this session":"all sessions")+')</button>'+(db.sessions.some(function(x){return x.example})?'<button class="b" data-act="rmExample">Remove example data</button>':'')+(getPass()?'<button class="b" data-act="forgetPass">Forget dashboard passphrase on this device</button>':'')+'</div>';
@@ -359,6 +380,7 @@ document.addEventListener("input",function(e){var t=e.target,v=t.type==="checkbo
   if(t.dataset.bind){ui[t.dataset.bind]=v}
   else if(t.dataset.dbind){ui.draft[t.dataset.dbind]=v;if(t.dataset.dbind==="anonymous"||t.dataset.dbind==="role")render()}
   else if(t.dataset.ans){ui.draft.answers[t.dataset.ans]=v}
+  else if(t.dataset.pv){ui.pv[t.dataset.pv]=v}
   else if(t.dataset.gbind){db[t.dataset.gbind]=v;persist();var s2=curSession();if(s2){var aq=activeQs(s2);var el=$("shareLink");if(el)el.textContent=String(v).trim().replace(/#.*$/,"")+"#cfg="+b64url(JSON.stringify({v:1,s:s2.id,n:s2.name,d:s2.date,q:aq.map(function(q){return{i:q.id,t:q.text}})}))}}
   else if(t.dataset.sbind&&s){s[t.dataset.sbind]=v;persist()}
   else if(t.dataset.qedit&&s){s.questions.forEach(function(q){if(q.id===t.dataset.qedit)q.text=v});persist()}
@@ -368,6 +390,13 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
   if(b.tagName==="A")e.preventDefault();
   switch(a){
   case "pull":pull();return;
+  case "goPreview":var sp=$("samplePreview");if(sp)sp.scrollIntoView({behavior:"smooth"});return;
+  case "pvRole":ui.pv.role=b.dataset.v;break;
+  case "pvScore":ui.pv[b.dataset.k]=+b.dataset.v;break;
+  case "pvSubmit":pvSubmit();return;
+  case "pvReset":ui.pv={role:"",t:"",p:"",w:"",who:"",tried:"",imp:0,urg:0};ui.pvState="";break;
+  case "inclSample":ui.inclSample=b.checked;break;
+  case "merge":var n=mergeThemes(ui.mFrom,ui.mTo);ui.mergeMsg=n?"Merged "+n+" issue"+(n===1?"":"s")+" from \u201c"+ui.mFrom+"\u201d into \u201c"+ui.mTo+"\u201d.":"Pick two different themes to merge.";if(n)ui.mFrom="";break;
   case "forgetPass":forgetPass();ui.pullMsg="Passphrase forgotten on this device. You'll be asked for it next time.";ui.pullErr=false;break;
   case "goImport":var q=$("quickImport");if(q){var dt=q.querySelector("details");if(dt)dt.open=true;q.scrollIntoView({behavior:"smooth"});var ta=q.querySelector("textarea");if(ta)setTimeout(function(){ta.focus()},300)}return;
   case "sel":ui.selected=b.dataset.id;ui.showNew=false;ui.editingId=null;ui.draft=blankDraft(d.role);ui.formMsg="";ui.armDelete=null;ui.copyMsg="";break;
@@ -401,6 +430,41 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
   render()});
 $("logo").src=document.querySelector('link[rel="apple-touch-icon"]').href;
 var lastNarrow=NARROW();window.addEventListener("resize",function(){var n=NARROW();if(n!==lastNarrow){lastNarrow=n;var a=document.activeElement;if(!a||(a.tagName!=="INPUT"&&a.tagName!=="TEXTAREA"))render()}});
+// ---------- merge themes ----------
+function allThemeLabels(){var m={};db.responses.forEach(function(r){r.issues.forEach(function(i){var k=themeKey(i.theme||i.text);if(!k)return;if(!m[k])m[k]={label:normTheme(i.theme||i.text),n:0};m[k].n++})});return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return a.label.localeCompare(b.label)})}
+function mergeHtml(){var L=allThemeLabels();if(L.length<2)return ui.mergeMsg?'<p class="msg">'+esc(ui.mergeMsg)+'</p>':"";var opt=function(sel){return L.map(function(t){return'<option value="'+esc(t.label)+'"'+(t.label===sel?" selected":"")+'>'+esc(t.label)+' ('+t.n+')</option>'}).join("")};
+  if(!L.some(function(t){return t.label===ui.mFrom}))ui.mFrom=L[0].label;if(!L.some(function(t){return t.label===ui.mTo}))ui.mTo=L[1].label;
+  return'<div class="fg" style="margin-top:12px;align-items:flex-end"><label class="f">Merge theme<select data-bind="mFrom">'+opt(ui.mFrom)+'</select></label><label class="f">into<select data-bind="mTo">'+opt(ui.mTo)+'</select></label><button class="b" data-act="merge">Merge</button></div><p class="note" style="margin-top:4px">Use this when people wrote the same issue differently (e.g. "targets" and "Target setting"). Themes already ignore capital letters and extra spaces. Applies to all sessions on this device, and future imports follow the same merge.</p>'+(ui.mergeMsg?'<p class="msg">'+esc(ui.mergeMsg)+'</p>':'')}
+function mergeThemes(from,to){from=normTheme(from);to=normTheme(to);var fk=themeKey(from);if(!fk||fk===themeKey(to))return 0;var n=0;
+  db.responses.forEach(function(r){r.issues.forEach(function(i){if(themeKey(i.theme||i.text)===fk){i.theme=to;n++}})});
+  db.aliases=db.aliases||{};db.aliases[fk]=to;Object.keys(db.aliases).forEach(function(k){if(themeKey(db.aliases[k])===fk)db.aliases[k]=to});delete db.aliases[themeKey(to)];persist();return n}
+// ---------- sample form preview (proposed new questions) ----------
+var PV_Q={q_issue:"What is the ONE issue you most want fixed?",q_more_p:"What problem are you seeing?",q_more_w:"What do you want instead?",q_more_who:"Is this only your problem, or other people's too?",q_more_try:"Did you try anything to fix it?",q_imp:"How important is this to your work? (1 = minor, 5 = affects my numbers every day)",q_urg:"How soon does it need fixing? (1 = can wait months, 5 = this week)"};
+function pvScale(key,lo,hi){var v=ui.pv[key];return'<div class="pvs">'+[1,2,3,4,5].map(function(n){return'<button class="b'+(v===n?" p":"")+'" data-act="pvScore" data-k="'+key+'" data-v="'+n+'" aria-pressed="'+(v===n)+'">'+n+'</button>'}).join("")+'</div><div class="pvends"><span>1 = '+lo+'</span><span>5 = '+hi+'</span></div>'}
+function previewHtml(){var v=ui.pv,txt=function(k,ph,max){return'<input type="text" data-pv="'+k+'" maxlength="'+max+'" value="'+esc(v[k])+'" placeholder="'+esc(ph)+'">'};
+  var h='<section class="card anchor" id="samplePreview"><h2>Sample form preview (new questions) <span class="badge">SAMPLE</span></h2><div class="info">A preview of the proposed new questions. The real team form is unchanged. Submitting here saves to the same online store the real form uses, tagged as session "SAMPLE PREVIEW"; after Import all responses it appears in its own SAMPLE PREVIEW session and is left out of All-sessions results unless you tick it in.</div>';
+  h+='<div class="pvq" style="margin-top:14px"><span class="ql">Your role</span><div class="pvs">'+[["TM","Territory Manager"],["AM","Area Manager"],["Other","Other"]].map(function(r){return'<button class="b'+(v.role===r[0]?" p":"")+'" data-act="pvRole" data-v="'+r[0]+'">'+r[1]+'</button>'}).join("")+'</div></div>';
+  h+='<div class="pvq"><label for="pv_t">1. What is the ONE issue you most want fixed?</label><input type="text" id="pv_t" data-pv="t" maxlength="120" value="'+esc(v.t)+'" placeholder="e.g. Targets change mid-month"></div>';
+  h+='<div class="pvq"><span class="ql">2. Tell us a bit more. <span style="font-weight:400;color:#5b6270">(optional, a few words is fine)</span></span>';
+  [["p","a. What problem are you seeing?"],["w","b. What do you want instead?"],["who","c. Is this only your problem, or other people\'s too?"],["tried","d. Did you try anything to fix it?"]].forEach(function(q){h+='<label class="sub" style="margin-top:8px">'+q[1]+'</label>'+txt(q[0],"",300)});h+='</div>';
+  h+='<div class="pvq"><span class="ql">3. How important is this to your work?</span>'+pvScale("imp","minor","affects my numbers every day")+'</div>';
+  h+='<div class="pvq"><span class="ql">4. How soon does it need fixing?</span>'+pvScale("urg","can wait months","this week")+'</div>';
+  h+='<div class="row"><button class="b p" data-act="pvSubmit"'+(ui.pvSending?" disabled":"")+'>Submit sample</button><button class="b" data-act="pvReset">Clear</button></div>'+(ui.pvState?'<p class="pvstate '+ui.pvCls+'">'+esc(ui.pvState)+'</p>':'')+'</section>';
+  return h}
+function pvSubmit(){var v=ui.pv;
+  if(!v.role){ui.pvState="Please choose a role.";ui.pvCls="bad";return render()}
+  if(!normTheme(v.t)){ui.pvState="Please answer question 1.";ui.pvCls="bad";return render()}
+  if(!v.imp||!v.urg){ui.pvState="Please answer questions 3 and 4 (1 to 5).";ui.pvCls="bad";return render()}
+  var det={p:v.p.trim(),w:v.w.trim(),who:v.who.trim(),tried:v.tried.trim()};
+  var a={q_issue:normTheme(v.t),q_more_p:det.p,q_more_w:det.w,q_more_who:det.who,q_more_try:det.tried,q_imp:String(v.imp),q_urg:String(v.urg)};
+  var o={v:2,s:SAMPLE_SID,n:"SAMPLE PREVIEW",d:today(),id:uid(),role:v.role,anon:true,name:"",sen:0,feel:"",a:a,qt:PV_Q,iss:{t:normTheme(v.t),d:det,imp:v.imp,urg:v.urg}};
+  var raw="PCFHK1 "+JSON.stringify(o);ui.pvSending=true;ui.pvState="Sending…";ui.pvCls="";render();
+  var ctrl=window.AbortController?new AbortController():null,timer=setTimeout(function(){if(ctrl)ctrl.abort()},15000);
+  fetch(SB_URL+"/rest/v1/submissions",{method:"POST",headers:{"apikey":SB_KEY,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify({dedupe_id:o.id,session_id:o.s,respondent_name:null,respondent_role:o.role,answers:a,raw_text:raw}),signal:ctrl?ctrl.signal:undefined})
+    .then(function(r){clearTimeout(timer);ui.pvSending=false;
+      if(r.status===201||r.status===204||r.status===409){ui.pvState="Sent ✓ Saved as a SAMPLE PREVIEW response. Tap Import all responses to see it on the matrix.";ui.pvCls="ok";ui.pv={role:v.role,t:"",p:"",w:"",who:"",tried:"",imp:0,urg:0}}
+      else{ui.pvState="Not sent (server code "+r.status+"). Try again.";ui.pvCls="bad"}render()},
+      function(){clearTimeout(timer);ui.pvSending=false;ui.pvState="Not sent: no connection. Try again.";ui.pvCls="bad";render()})}
 // ---------- server (Supabase) ----------
 var SB_URL="https://dyfbwopjbhcfliebqvia.supabase.co",SB_KEY="sb_publishable_SDm5np0gnM0nEccKx3qpDw_rqQpwrdt",PASS_KEY="pulse-check-fhk-dash-pass";
 function getPass(){try{return localStorage.getItem(PASS_KEY)||""}catch(e){return""}}
@@ -437,7 +501,7 @@ function openPassModal(mode,note){
     else{if(!p){err("Type the passphrase.");return}$("ppOk").disabled=true;rpc("check_read_passphrase",{p:p}).then(function(ok){if(ok){savePass(p);close();pull()}else{$("ppOk").disabled=false;err("That passphrase doesn't match.")}},function(e){$("ppOk").disabled=false;err(e.message)})}}
   $("ppOk").onclick=submit;ov.addEventListener("keydown",function(e){if(e.key==="Enter")submit();if(e.key==="Escape")close()});
 }
-window.__pulse={importAny:importAny,db:function(){return db},render:render};
+window.__pulse={importAny:importAny,db:function(){return db},render:render,mergeThemes:mergeThemes};
 render();
 })();
 </script>
