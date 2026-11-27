@@ -86,6 +86,10 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:15px;p
 .msg.err{color:var(--danger)}
 svg text{font-family:inherit}
 .anchor{scroll-margin-top:80px}
+.mxl{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 18px}
+.mxl li{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.35}
+.mxl .nb{flex:none;min-width:22px;height:22px;border-radius:11px;color:#fff;font-weight:700;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.mxl .mm{color:#5b6270;font-size:12px}
 .ov{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .mo{background:#fff;border-radius:16px;max-width:440px;width:100%;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.2)}
 .mo h2{margin:0 0 8px;font-size:18px;color:var(--ink)}
@@ -229,14 +233,35 @@ function svgColumns(series){ // series [{name,values[5],color}]
   for(var g=0;g<=max;g+=Math.max(1,Math.ceil(max/4))){var y=H-pb-(g/max)*(H-pt-pb);o+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#eef1f5"/><text x="'+(pl-6)+'" y="'+(y+4)+'" font-size="11" fill="#8a919e" text-anchor="end">'+g+'</text>'}
   SCALE.forEach(function(sc,k){var x0=pl+k*gw+(gw-bw*series.length)/2;series.forEach(function(s,j){var v=s.values[k],h=(v/max)*(H-pt-pb);o+='<rect x="'+(x0+j*bw)+'" y="'+(H-pb-h)+'" width="'+(bw-3)+'" height="'+h+'" rx="3" fill="'+s.color+'"><title>'+esc(s.name+": "+v)+'</title></rect>'});o+='<text x="'+(pl+k*gw+gw/2)+'" y="'+(H-12)+'" font-size="'+(nw?11:12)+'" fill="#5b6270" text-anchor="middle">'+sc.v+' '+sc.w+'</text>'});
   return o+'</svg>'}
-function svgMatrix(pts){var nw=NARROW(),W=nw?360:640,H=nw?360:440,fs=nw?11:12,pl=30,pr=10,pt=10,pb=34,iw=W-pl-pr,ih=H-pt-pb,o='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Importance and urgency matrix">';
+var QCOL={"Fix now":"#c0392b","Plan":"#1f6fb8","Quick wins":"#c77700","Park":"#6b7380"};
+// Matrix: numbered dots, deterministic collision avoidance (ring search, kept inside the dot's own quadrant), leader line to the true position.
+function svgMatrix(pts){var nw=NARROW(),W=nw?360:640,H=nw?400:460,fs=nw?11:12,r=nw?11:11,gap=2,pl=30,pr=10,pt=24,pb=48,iw=W-pl-pr,ih=H-pt-pb,mx=pl+iw/2,my=pt+ih/2,pad=r+3,o='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Importance and urgency matrix">';
   o+='<rect x="'+pl+'" y="'+pt+'" width="'+iw+'" height="'+ih+'" fill="#fff" stroke="#d8dce3" rx="8"/>';
-  o+='<rect x="'+(pl+iw/2)+'" y="'+pt+'" width="'+iw/2+'" height="'+ih/2+'" fill="#fdecea" opacity=".6"/>';
-  o+='<line x1="'+(pl+iw/2)+'" x2="'+(pl+iw/2)+'" y1="'+pt+'" y2="'+(pt+ih)+'" stroke="#9aa3af" stroke-dasharray="4 4"/><line x1="'+pl+'" x2="'+(pl+iw)+'" y1="'+(pt+ih/2)+'" y2="'+(pt+ih/2)+'" stroke="#9aa3af" stroke-dasharray="4 4"/>';
-  [["Plan",pl+8,pt+ih/2-8,"start"],["Fix now",pl+iw-8,pt+ih/2-8,"end"],["Park",pl+8,pt+ih-8,"start"],["Quick wins",pl+iw-8,pt+ih-8,"end"]].forEach(function(q){o+='<text x="'+q[1]+'" y="'+q[2]+'" font-size="'+(fs+1)+'" font-weight="600" fill="#8a919e" text-anchor="'+q[3]+'">'+q[0]+'</text>'});
-  o+='<text x="'+(pl+iw/2)+'" y="'+(H-10)+'" font-size="'+fs+'" fill="#5b6270" text-anchor="middle">Urgency →</text><text transform="translate(14 '+(pt+ih/2)+') rotate(-90)" font-size="'+fs+'" fill="#5b6270" text-anchor="middle">Importance →</text>';
-  pts.forEach(function(p){var x=pl+Math.max(.04,Math.min(.96,(p.u-1)/4))*iw,y=pt+(1-Math.max(.05,Math.min(.95,(p.i-1)/4)))*ih,right=x<pl+iw*0.6;o+='<circle cx="'+x+'" cy="'+y+'" r="6" fill="#1f78c8"/><text x="'+(right?x+9:x-9)+'" y="'+(y+4)+'" font-size="'+fs+'" fill="#1a1d23" text-anchor="'+(right?"start":"end")+'">'+esc(p.label)+'</text>'});
+  o+='<rect x="'+mx+'" y="'+pt+'" width="'+iw/2+'" height="'+ih/2+'" fill="#fdecea" opacity=".6"/>';
+  o+='<line x1="'+mx+'" x2="'+mx+'" y1="'+pt+'" y2="'+(pt+ih)+'" stroke="#9aa3af" stroke-dasharray="4 4"/><line x1="'+pl+'" x2="'+(pl+iw)+'" y1="'+my+'" y2="'+my+'" stroke="#9aa3af" stroke-dasharray="4 4"/>';
+  [["Plan (important, can wait)",pl+4,pt-8,"start"],["Fix now",pl+iw-4,pt-8,"end"],["Park",pl+4,pt+ih+15,"start"],["Quick wins (urgent, less important)",pl+iw-4,pt+ih+15,"end"]].forEach(function(q){var t=nw?q[0].replace(/ \(.*\)/,""):q[0];o+='<text x="'+q[1]+'" y="'+q[2]+'" font-size="'+fs+'" font-weight="600" fill="'+QCOL[q[0].replace(/ \(.*\)/,"")]+'" text-anchor="'+q[3]+'">'+t+'</text>'});
+  o+='<text x="'+mx+'" y="'+(H-6)+'" font-size="'+fs+'" fill="#5b6270" text-anchor="middle">Urgency → (1 can wait · 5 now)</text><text transform="translate(14 '+my+') rotate(-90)" font-size="'+fs+'" fill="#5b6270" text-anchor="middle">Importance →</text>';
+  var qc={};pts.forEach(function(p){qc[p.q]=(qc[p.q]||0)+1});var maxQ=Math.max.apply(null,[1].concat(Object.keys(qc).map(function(k){return qc[k]})));
+  r=Math.min(r,Math.max(7,(Math.sqrt(0.62*(iw/2)*(ih/2)/(0.866*maxQ))-gap)/2));pad=r+3;
+  var placed=[],d2=(2*r+gap)*(2*r+gap);
+  function free(x,y){for(var k=0;k<placed.length;k++){var dx=placed[k].x-x,dy=placed[k].y-y;if(dx*dx+dy*dy<d2)return false}return true}
+  function inBox(x,y,b){return x>=b[0]&&x<=b[1]&&y>=b[2]&&y<=b[3]}
+  var full=[pl+pad,pl+iw-pad,pt+pad,pt+ih-pad];
+  pts.forEach(function(p){
+    var tx=pl+pad+(Math.max(1,Math.min(5,p.u))-1)/4*(iw-2*pad),ty=pt+pad+(1-(Math.max(1,Math.min(5,p.i))-1)/4)*(ih-2*pad);
+    var hi=p.i>=3,ur=p.u>=3,qb=[ur?mx+r+1:full[0],ur?full[1]:mx-r-1,hi?full[2]:my+r+1,hi?my-r-1:full[3]];
+    var best=null;
+    [qb,full].some(function(b){if(inBox(tx,ty,b)&&free(tx,ty)){best={x:tx,y:ty};return true}
+      for(var ring=1;ring<=40;ring++){var rad=ring*(r+gap/2+1),n=Math.max(6,Math.round(2*Math.PI*rad/(2*r+gap))),c=[];
+        for(var j=0;j<n;j++){var a=-Math.PI/2+2*Math.PI*j/n,x=tx+rad*Math.cos(a),y=ty+rad*Math.sin(a);if(inBox(x,y,b)&&free(x,y))c.push({x:x,y:y,d:(x-tx)*(x-tx)+(y-ty)*(y-ty)+j*1e-6})}
+        if(c.length){c.sort(function(A,B){return A.d-B.d});best=c[0];return true}}
+      return false});
+    if(!best)best={x:tx,y:ty};
+    placed.push({x:best.x,y:best.y,tx:tx,ty:ty,p:p})});
+  placed.forEach(function(q){var dx=q.x-q.tx,dy=q.y-q.ty,dd=Math.sqrt(dx*dx+dy*dy);if(dd>r){o+='<line x1="'+q.tx.toFixed(1)+'" y1="'+q.ty.toFixed(1)+'" x2="'+(q.x-dx/dd*r).toFixed(1)+'" y2="'+(q.y-dy/dd*r).toFixed(1)+'" stroke="#9aa3af" stroke-width="1"/><circle cx="'+q.tx.toFixed(1)+'" cy="'+q.ty.toFixed(1)+'" r="2.5" fill="#6b7380"/>'}});
+  placed.forEach(function(q){var p=q.p;o+='<g class="mdot"><title>'+esc(p.n+". "+p.label+" — importance "+p.i.toFixed(1)+", urgency "+p.u.toFixed(1)+", "+p.q)+'</title><circle cx="'+q.x.toFixed(1)+'" cy="'+q.y.toFixed(1)+'" r="'+r+'" fill="'+QCOL[p.q]+'" stroke="#fff" stroke-width="1.5"/><text x="'+q.x.toFixed(1)+'" y="'+(q.y+r*0.37).toFixed(1)+'" font-size="'+(r*(p.n>9?0.92:1.05)).toFixed(1)+'" font-weight="700" fill="#fff" text-anchor="middle">'+p.n+'</text></g>'});
   return o+'</svg>'}
+function matrixLegend(pts){return'<ol class="mxl">'+pts.map(function(p){return'<li><span class="nb" style="background:'+QCOL[p.q]+'">'+p.n+'</span><span><b>'+esc(p.label)+'</b> <span class="mm">('+p.c+') · imp '+p.i.toFixed(1)+' · urg '+p.u.toFixed(1)+' · '+p.q+'</span></span></li>'}).join("")+'</ol>'}
 function svgLine(pts){var W=NARROW()?360:640,H=230,pl=36,pr=16,pt=14,pb=34,iw=W-pl-pr,ih=H-pt-pb,o='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Average sentiment by session">';
   [1,2,3,4,5].forEach(function(g){var y=pt+ih-(g-1)/4*ih;o+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y+'" y2="'+y+'" stroke="#eef1f5"/><text x="'+(pl-6)+'" y="'+(y+4)+'" font-size="11" fill="#8a919e" text-anchor="end">'+g+'</text>'});
   var n=pts.length,xy=pts.map(function(p,k){return[pl+(n===1?iw/2:k/(n-1)*iw),pt+ih-(p.v-1)/4*ih]});
@@ -272,8 +297,9 @@ function dashboard(scopeAll,s){
   var present=ROLES.filter(function(role){return scored.some(function(r){return r.role===role})});
   h+='<h3>Sentiment spread by role</h3><div class="legend">'+present.map(function(r){return'<span><i style="background:'+ROLE_HEX[r]+'"></i>'+r+'</span>'}).join("")+'</div>'+svgColumns(present.map(function(role){return{name:role,color:ROLE_HEX[role],values:SCALE.map(function(sc){return scored.filter(function(r){return r.role===role&&r.sentiment===sc.v}).length})}}));
   if(themes.length){
-    h+='<h3>Importance–urgency matrix</h3><p class="note">Each dot is a theme at its average scores; 3 or above counts as high. Brackets show mentions.</p>'+svgMatrix(themes.slice(0,14).map(function(t){return{label:t.label+" ("+t.count+")",i:t.avgImp,u:t.avgUrg}}));
-    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t){return'<tr><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>';
+    var MX=40,mpts=themes.slice(0,MX).map(function(t,k){return{n:k+1,label:t.label,c:t.count,i:t.avgImp,u:t.avgUrg,q:quadrant(t.avgImp,t.avgUrg)}});
+    h+='<h3>Importance–urgency matrix</h3><p class="note">Each numbered dot is a theme at its average scores (3 or above counts as high); numbers match the list below and the Core issues table. When dots would overlap they are nudged apart within their own quadrant, and a thin line points to the exact spot.</p>'+svgMatrix(mpts)+matrixLegend(mpts)+(themes.length>MX?'<p class="note">Showing the top '+MX+' of '+themes.length+' themes; the rest are in the table below.</p>':'');
+    h+='<h3>Core issues</h3><p class="note">Ranked by mentions × average importance.</p><div class="tw"><table><thead><tr><th class="n">#</th><th>Theme</th><th class="n">Mentions</th><th class="n">TM</th><th class="n">AM</th><th class="n">Other</th><th class="n">Importance</th><th class="n">Urgency</th><th class="n">Score</th><th>Quadrant</th></tr></thead><tbody>'+themes.map(function(t,k){return'<tr><td class="n">'+(k+1)+'</td><td>'+esc(t.label)+'</td><td class="n">'+t.count+'</td><td class="n">'+t.roles.TM+'</td><td class="n">'+t.roles.AM+'</td><td class="n">'+t.roles.Other+'</td><td class="n">'+t.avgImp.toFixed(1)+'</td><td class="n">'+t.avgUrg.toFixed(1)+'</td><td class="n">'+t.score.toFixed(1)+'</td><td>'+quadrant(t.avgImp,t.avgUrg)+'</td></tr>'}).join("")+'</tbody></table></div>';
     h+='<h3>In their words: top themes</h3>'+themes.slice(0,3).map(function(t){return t.snippets.slice(0,2).map(function(sn){return'<blockquote>'+esc(sn.text)+'<cite>'+esc(t.label+" · "+sn.role+" · "+sn.source)+'</cite></blockquote>'}).join("")}).join("");
   } else h+='<p class="note" style="margin-top:14px">Tag issues on responses (Edit → Issues to act on) to see the importance–urgency matrix and core issues.</p>';
   if(s){var aq=s.questions.filter(function(q){return!q.removed||scopeAll.some(function(r){return(r.answers[q.id]||"").trim()})}),rows=[];
