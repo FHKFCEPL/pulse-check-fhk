@@ -40,6 +40,14 @@
   .state.ok { background: #e7f6ec; color: #136b34; }
   .state.bad { background: #fdecea; color: #b3261e; font-weight: 500; }
   details summary { cursor: pointer; font-size: 14px; color: var(--ink); margin: 6px 0; }
+
+  .q-label { font-weight: 600; color: var(--ink); }
+  label.sub { font-size: 13px; color: var(--muted); font-weight: 400; margin: 8px 0 4px; }
+  .optional { font-weight: 400; color: var(--muted); }
+  .scale { display: flex; gap: 8px; flex-wrap: wrap; }
+  .scale .chip { flex: 1 1 44px; min-width: 44px; min-height: 40px; }
+  .scale-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; gap: 8px; }
+  #extraQs { margin-top: 16px; padding-top: 4px; }
 </style>
 </head>
 <body>
@@ -76,7 +84,46 @@
       </div>
       <div class="field" style="margin-bottom:0"><label for="feeling">One word for how you feel</label><input id="feeling" type="text" placeholder="e.g. Stretched, Motivated"></div>
     </div>
-    <div class="card" id="questions"></div>
+    <div class="card" id="questions">
+      <div class="field">
+        <label class="q-label" for="q_issue">1. What is the ONE issue you most want fixed?</label>
+        <input id="q_issue" type="text" maxlength="120" placeholder="e.g. Targets change mid-month">
+      </div>
+      <div class="field">
+        <label class="q-label">2. Tell us a bit more. <span class="optional">(optional, a few words is fine)</span></label>
+        <label class="sub" for="q_more_p">a. What problem are you seeing?</label>
+        <input id="q_more_p" type="text" maxlength="300">
+        <label class="sub" for="q_more_w">b. What do you want instead?</label>
+        <input id="q_more_w" type="text" maxlength="300">
+        <label class="sub" for="q_more_who">c. Is this only your problem, or other people&#39;s too?</label>
+        <input id="q_more_who" type="text" maxlength="300">
+        <label class="sub" for="q_more_try">d. Did you try anything to fix it?</label>
+        <input id="q_more_try" type="text" maxlength="300">
+      </div>
+      <div class="field">
+        <label class="q-label">3. How important is this to your work?</label>
+        <div class="scale" id="impScale">
+          <button type="button" class="chip" data-v="1">1</button>
+          <button type="button" class="chip" data-v="2">2</button>
+          <button type="button" class="chip" data-v="3">3</button>
+          <button type="button" class="chip" data-v="4">4</button>
+          <button type="button" class="chip" data-v="5">5</button>
+        </div>
+        <div class="scale-ends"><span>1 = minor</span><span>5 = affects my numbers every day</span></div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label class="q-label">4. How soon does it need fixing?</label>
+        <div class="scale" id="urgScale">
+          <button type="button" class="chip" data-v="1">1</button>
+          <button type="button" class="chip" data-v="2">2</button>
+          <button type="button" class="chip" data-v="3">3</button>
+          <button type="button" class="chip" data-v="4">4</button>
+          <button type="button" class="chip" data-v="5">5</button>
+        </div>
+        <div class="scale-ends"><span>1 = can wait months</span><span>5 = this week</span></div>
+      </div>
+      <div id="extraQs"></div>
+    </div>
     <div id="err"></div>
     <button class="primary" id="done">Submit</button>
     <p class="note" style="text-align:center;margin-top:8px">Your answers are sent only when you tap Submit.</p>
@@ -103,16 +150,20 @@
 </main>
 <script>
 (function () {
-  var DEFAULT_Q = [
-    { i: "q_cont", t: "Continue: what is good and should continue?" },
-    { i: "q_stop", t: "Stop: what should we stop doing?" },
-    { i: "q_start", t: "Start: what should we start doing?" },
-    { i: "q_ideas", t: "Any other ideas" },
-    { i: "q_appr", t: "Apprehensions: anything making you uneasy in your way of working?" }
-  ];
+  var PV_Q = {
+    q_issue: "What is the ONE issue you most want fixed?",
+    q_more_p: "What problem are you seeing?",
+    q_more_w: "What do you want instead?",
+    q_more_who: "Is this only your problem, or other people's too?",
+    q_more_try: "Did you try anything to fix it?",
+    q_imp: "How important is this to your work? (1 = minor, 5 = affects my numbers every day)",
+    q_urg: "How soon does it need fixing? (1 = can wait months, 5 = this week)"
+  };
+  var CORE_IDS = { q_issue:1, q_more_p:1, q_more_w:1, q_more_who:1, q_more_try:1, q_imp:1, q_urg:1,
+    q_cont:1, q_stop:1, q_start:1, q_ideas:1, q_appr:1 };
   var $ = function (id) { return document.getElementById(id); };
   $("logo").src = document.querySelector('link[rel="apple-touch-icon"]').href;
-  var role = "", score = 0, cfg = null;
+  var role = "", score = 0, imp = 0, urg = 0, cfg = null;
   function fromB64url(s) {
     s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
     var bin = atob(s), bytes = new Uint8Array(bin.length);
@@ -124,28 +175,28 @@
     if (m) {
       var c = JSON.parse(fromB64url(m[1]));
       if (c && typeof c === "object") {
-        var qs0 = Array.isArray(c.q) ? c.q.filter(function (q) { return q && typeof q.i === "string" && typeof q.t === "string" && q.t.trim(); }) : [];
-        cfg = { s: String(c.s || ""), n: String(c.n || ""), d: String(c.d || ""), q: qs0.length ? qs0 : DEFAULT_Q };
+        var qs0 = Array.isArray(c.q) ? c.q.filter(function (q) { return q && typeof q.i === "string" && typeof q.t === "string" && q.t.trim() && !CORE_IDS[q.i]; }) : [];
+        cfg = { s: String(c.s || ""), n: String(c.n || ""), d: String(c.d || ""), q: qs0 };
       }
     }
   } catch (e) { cfg = null; }
   var params = new URLSearchParams(location.search);
   var d = new Date(); var p = function (n) { return (n < 10 ? "0" : "") + n; };
   var todayStr = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
-  var QUESTIONS = cfg ? cfg.q : DEFAULT_Q;
+  var EXTRA_Q = (cfg && cfg.q) ? cfg.q : [];
   if (cfg && cfg.n) {
     $("sessionFixed").style.display = "block"; $("sessionEdit").style.display = "none";
     $("sName").textContent = cfg.n; $("sDate").textContent = cfg.d || "";
   }
   $("cohort").value = (cfg && cfg.n) || params.get("cohort") || "";
   $("date").value = (cfg && cfg.d) || params.get("date") || todayStr;
-  var box = $("questions");
-  QUESTIONS.forEach(function (q, k) {
+  var extraBox = $("extraQs");
+  EXTRA_Q.forEach(function (q, k) {
     var f = document.createElement("div"); f.className = "field";
-    if (k === QUESTIONS.length - 1) f.style.marginBottom = "0";
-    var l = document.createElement("label"); l.setAttribute("for", "q" + k); l.textContent = q.t;
-    var ta = document.createElement("textarea"); ta.id = "q" + k; ta.setAttribute("data-qid", q.i);
-    f.appendChild(l); f.appendChild(ta); box.appendChild(f);
+    if (k === EXTRA_Q.length - 1) f.style.marginBottom = "0";
+    var l = document.createElement("label"); l.setAttribute("for", "ex" + k); l.textContent = q.t;
+    var ta = document.createElement("textarea"); ta.id = "ex" + k; ta.setAttribute("data-qid", q.i);
+    f.appendChild(l); f.appendChild(ta); extraBox.appendChild(f);
   });
   function pick(groupId, cb) {
     var btns = $(groupId).querySelectorAll("button");
@@ -155,17 +206,33 @@
   }
   pick("roles", function (v) { role = v; });
   pick("faces", function (v) { score = parseInt(v, 10); });
+  pick("impScale", function (v) { imp = parseInt(v, 10); });
+  pick("urgScale", function (v) { urg = parseInt(v, 10); });
   $("anon").addEventListener("change", function () { $("nameWrap").style.display = this.checked ? "none" : "block"; });
   function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function normTheme(t) { return String(t || "").replace(/\s+/g, " ").trim(); }
   $("done").addEventListener("click", function () {
     if (!role) { $("err").textContent = "Please choose your role."; return; }
     if (!score) { $("err").textContent = "Please pick how you are feeling (1 to 5)."; return; }
+    var issue = normTheme($("q_issue").value).slice(0, 120);
+    if (!issue) { $("err").textContent = "Please answer question 1."; return; }
+    if (!imp || !urg) { $("err").textContent = "Please answer questions 3 and 4 (1 to 5)."; return; }
     $("err").textContent = "";
     var anon = $("anon").checked, name = anon ? "" : $("name").value.trim();
-    var a = {}, qt = {};
-    box.querySelectorAll("textarea").forEach(function (ta, k) { var id = ta.getAttribute("data-qid"); a[id] = ta.value.trim(); qt[id] = QUESTIONS[k].t; });
-    var obj = { v: 1, s: cfg ? cfg.s : "", n: $("cohort").value.trim(), d: $("date").value, id: uid(), role: role,
-      anon: anon || !name, name: name, sen: score, feel: $("feeling").value.trim(), a: a, qt: qt };
+    var det = {
+      p: $("q_more_p").value.trim().slice(0, 300),
+      w: $("q_more_w").value.trim().slice(0, 300),
+      who: $("q_more_who").value.trim().slice(0, 300),
+      tried: $("q_more_try").value.trim().slice(0, 300)
+    };
+    var a = { q_issue: issue, q_more_p: det.p, q_more_w: det.w, q_more_who: det.who, q_more_try: det.tried, q_imp: String(imp), q_urg: String(urg) };
+    var qt = {}; Object.keys(PV_Q).forEach(function (id) { qt[id] = PV_Q[id]; });
+    extraBox.querySelectorAll("textarea").forEach(function (ta, k) {
+      var id = ta.getAttribute("data-qid"); a[id] = ta.value.trim(); qt[id] = EXTRA_Q[k].t;
+    });
+    var obj = { v: 2, s: cfg ? cfg.s : "", n: $("cohort").value.trim(), d: $("date").value, id: uid(), role: role,
+      anon: anon || !name, name: name, sen: score, feel: $("feeling").value.trim(), a: a, qt: qt,
+      iss: { t: issue, d: det, imp: imp, urg: urg } };
     current = { obj: obj, raw: "PCFHK1 " + JSON.stringify(obj) };
     $("code").value = current.raw;
     $("form").style.display = "none"; $("out").style.display = "block"; window.scrollTo(0, 0);
@@ -210,9 +277,9 @@
     else { $("msg").textContent = "Sharing isn't available in this browser. Use Copy instead."; }
   });
   $("again").addEventListener("click", function () {
-    document.querySelectorAll("#form textarea, #feeling, #name").forEach(function (el) { el.value = ""; });
+    document.querySelectorAll("#form textarea, #form input[type=text], #feeling, #name").forEach(function (el) { if (el.id !== "cohort") el.value = ""; });
     document.querySelectorAll(".chip.on").forEach(function (b) { b.classList.remove("on"); });
-    role = ""; score = 0; $("anon").checked = true; $("nameWrap").style.display = "none";
+    role = ""; score = 0; imp = 0; urg = 0; $("anon").checked = true; $("nameWrap").style.display = "none";
     $("out").style.display = "none"; $("form").style.display = "block"; $("msg").textContent = "";
     current = null; $("backup").open = false; $("retry").style.display = "none"; setState("", "Sending…");
   });
